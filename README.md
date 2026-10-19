@@ -8,7 +8,7 @@ KankanBan 是一个基于 **Tauri 2、React 和 TypeScript** 的本地桌面应�
 
 ## Windows 测试版下载
 
-[下载 0.0.0.1 测试版](https://github.com/srtan9er/kankanban/releases/tag/v0.0.0.1) · [测试说明](docs/releases/0.0.0.1.md)
+[下载 0.0.0.2 测试版](https://github.com/srtan9er/kankanban/releases/tag/v0.0.0.2) · [测试说明](docs/releases/0.0.0.2.md)
 
 提供 Windows x64 安装包，无需 Node.js 或 Rust。此版本为预发布测试版，实际安装与交互仍需要人工验证。
 
@@ -93,7 +93,7 @@ npm run app
 
 切换或返回默认工作区不会删除原目录的数据。备份工作区时，先退出应用及其他写者，再复制整个 `.kkb` 目录。
 
-最新源码的 MCP 已作为运行中桌面应用的客户端，读写由主窗口统一执行，可与界面同时使用；CLI 仍采用独立写者锁，不能与桌面同时写入同一工作区。已发布的 v0.0.0.1 安装包尚未包含这次桥接改动，接入说明见 [MCP 文档](KankanBan/src/mcp/README.md)。最新源码已提供「扩展 → Git」入口，支持提交关系图、差异、暂存提交、分支、远程同步与基础冲突处理，目前待桌面人工验收。Git 只管理项目文件，`.kkb/` 看板数据独立保存；详见 [扩展接入与 Git 验收说明](KankanBan/src/extensions/README.md)。
+v0.0.0.2 安装包附带独立 MCP 程序，作为运行中桌面应用的客户端，读写由主窗口统一执行，可与界面同时使用；CLI 仍采用独立写者锁，不能与桌面同时写入同一工作区。接入说明见 [MCP 文档](KankanBan/src/mcp/README.md)。通过「扩展 → Git」入口可使用提交关系图、差异、暂存提交、分支、远程同步与基础冲突处理，桌面交互仍需人工验收。Git 只管理项目文件，`.kkb/` 看板数据独立保存；详见 [扩展接入与 Git 验收说明](KankanBan/src/extensions/README.md)。
 
 ## 接下来的更新计划
 
