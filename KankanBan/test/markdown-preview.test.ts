@@ -23,7 +23,8 @@ for(const mode of ['text','inline','float'] as const){
   assert.equal(host.querySelector('em')?.textContent,'斜体');assert.equal(host.querySelector('strong')?.textContent,'粗体');assert.equal(host.querySelector('del')?.textContent,'删除');
   assert.equal(host.querySelector('sup')?.textContent,'2');assert.equal(host.querySelector('sub')?.textContent,'2');assert.equal(host.querySelectorAll('hr').length,1);
   assert.equal(host.querySelectorAll('th').length,2);assert.equal(host.querySelector('tbody td em')?.textContent,'项目');assert.equal((host.querySelector('th:last-child') as HTMLElement)?.style.textAlign,'right');
-  assert.equal(host.querySelector('code')?.textContent,'*字面* ~~字面~~ ^字面^ _字面_');
+  const code=[...host.querySelectorAll('code')];assert.equal(code.map(node=>node.textContent).join(''),'*字面* ~~字面~~ ^字面^ _字面_');
+  assert.ok(code.every(node=>!node.querySelector('em,strong,del,sup,sub')),'all rendered code fragments retain literal syntax');
  }));
  test(`${mode}: preview task click edits only its source marker and consumes click`,()=>fixture(base+suffix,async(host,requests)=>{
   const checks=host.querySelectorAll<HTMLInputElement>('input[type=checkbox]');assert.equal(checks.length,2);assert.equal(checks[1]!.checked,true);

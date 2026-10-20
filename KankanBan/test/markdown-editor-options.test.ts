@@ -32,3 +32,16 @@ test('malformed persisted options are normalized field by field',()=>{
   disk.ops.writeFile('/w/.kkb/view-state.json',JSON.stringify({...emptyViewState(),markdownEditor:{revealScope:'block',markerStyle:'injected',copyFormat:'plain',formatShortcuts:false}}));
   assert.deepEqual(readViewState('/w',disk.ops).markdownEditor,{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,revealScope:'block',copyFormat:'plain',formatShortcuts:false});
 });
+
+test('code fence and caret preferences default on, validate booleans and persist disabled choices',async()=>{
+  for(const field of ['revealCodeFences','autoCloseCodeFences','followCaret'] as const){
+    assert.equal(markdownEditorOptions(undefined)[field],true);
+    assert.equal(markdownEditorOptions({[field]:'false'})[field],true);
+    assert.equal(markdownEditorOptions({[field]:false})[field],false);
+  }
+  const disk=createMemoryFs(),buffer=createBufferedFs();
+  const c=new WorkspaceController(openSession('/fences',{ops:buffer.ops}),emptyViewState(),buffer,toAsync(disk.ops));
+  const options={revealCodeFences:false,autoCloseCodeFences:false,followCaret:false};
+  await c.execute({kind:'markdown-editor-options',options});
+  assert.deepEqual(readViewState('/fences',disk.ops).markdownEditor,{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,...options});
+});

@@ -6,6 +6,9 @@ import './markdown-editor.css';
 import {nameInsertedImages} from '../core/image-identity.ts';
 import {useMarkdownEditorOptions} from './MarkdownEditorPreferences.ts';
 import {formatSourceMark} from './formatted-editor-model.ts';
+import {autoCloseCodeFence} from './markdown-code-fence.ts';
+import {createEditorCaretFollower,type EditorCaretFollower} from './editor-caret-visibility.ts';
+import {sourceEditorCaretRect} from './body-edit-position.ts';
 export {getMarkdownEditorSelection,readMarkdownEditor} from './markdown-editor-model.ts';
 export type MarkdownEditorProps={value:string;onChange:(value:string)=>void;onBlur?:FocusEventHandler<HTMLDivElement>|undefined;onPointerDown?:PointerEventHandler<HTMLDivElement>|undefined;onKeyDown?:KeyboardEventHandler<HTMLDivElement>|undefined;onPaste?:ClipboardEventHandler<HTMLDivElement>|undefined;onDrop?:DragEventHandler<HTMLDivElement>|undefined;disabled?:boolean|undefined;readOnly?:boolean|undefined;placeholder?:string|undefined;'aria-label'?:string|undefined;className?:string|undefined;autoFocus?:boolean|undefined};
 type HistoryEntry={value:string;selection:MarkdownEditorRange};
@@ -18,9 +21,15 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
  const {editable}=useContext(EditMode);
  const options=useMarkdownEditorOptions();
  const locked=disabled||readOnly;
+ const caretFollower=useRef<EditorCaretFollower|null>(null),followState=useRef({locked,enabled:options.followCaret});followState.current={locked,enabled:options.followCaret};
  const host=useRef<HTMLDivElement>(null),composing=useRef(false);
- const history=useRef<{entries:HistoryEntry[];index:number}>({entries:[{value,selection:{...initialRange}}],index:0}),beforeRecorded=useRef(false),emitted=useRef<string|null>(null),nativeHistory=useRef<(redo:boolean)=>void>(()=>undefined);
+ const history=useRef<{entries:HistoryEntry[];index:number}>({entries:[{value,selection:{...initialRange}}],index:0}),beforeRecorded=useRef(false),emitted=useRef<string|null>(null),nativeHistory=useRef<(redo:boolean)=>void>(()=>undefined),nativeFenceInput=useRef<(data:string)=>boolean>(()=>false);
  useImperativeHandle(ref,()=>host.current!,[]);
+ useLayoutEffect(()=>{
+  const element=host.current;if(!element)return;
+  const follower=createEditorCaretFollower(element,()=>{const range=getMarkdownEditorRange(element);return range.inside?sourceEditorCaretRect(element,range.backward?range.start:range.end):null;},()=>followState.current.enabled&&!followState.current.locked&&!composing.current);caretFollower.current=follower;
+  return()=>{follower.dispose();caretFollower.current=null;};
+ },[]);
  useLayoutEffect(()=>{
   const element=host.current;if(!element || composing.current)return;
   const selection=getMarkdownEditorRange(element),before=readMarkdownEditor(element),local=value===emitted.current || value===history.current.entries[history.current.index]!.value;
@@ -41,7 +50,7 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
    while(state.entries.length>51 || (state.entries.length>2 && state.entries.reduce((size,entry)=>size+entry.value.length*2,0)>8*1024*1024)){state.entries.shift();state.index--;}
   }else current.selection={...selection};beforeRecorded.current=false;
  };
- const emit=(next:string)=>{emitted.current=next;onChange(next);};
+ const emit=(next:string)=>{emitted.current=next;onChange(next);caretFollower.current?.request();};
  const restore=(redo:boolean)=>{
   const element=host.current;if(!element || locked || composing.current)return;const state=history.current,index=state.index+(redo?1:-1);if(index<0 || index>=state.entries.length)return;
   state.entries[state.index]!.selection=getMarkdownEditorRange(element);state.index=index;const entry=state.entries[index]!;renderMarkdownEditor(element,entry.value);setMarkdownEditorSelection(element,entry.selection.start,entry.selection.end,entry.selection.backward);beforeRecorded.current=false;emit(entry.value);
@@ -49,7 +58,7 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
  nativeHistory.current=restore;
  useLayoutEffect(()=>{
   const element=host.current;if(!element)return;
-  const before=(event:InputEvent)=>{if(locked){event.preventDefault();return;}if(event.inputType==='historyUndo' || event.inputType==='historyRedo'){event.preventDefault();event.stopPropagation();nativeHistory.current(event.inputType==='historyRedo');return;}if(!composing.current)captureBefore(readMarkdownEditor(element),getMarkdownEditorRange(element));};
+  const before=(event:InputEvent)=>{if(locked){event.preventDefault();return;}if(event.inputType==='historyUndo' || event.inputType==='historyRedo'){event.preventDefault();event.stopPropagation();nativeHistory.current(event.inputType==='historyRedo');return;}if(!composing.current){if(!event.defaultPrevented&&!event.isComposing&&event.inputType==='insertText'&&nativeFenceInput.current(event.data??'')){event.preventDefault();return;}captureBefore(readMarkdownEditor(element),getMarkdownEditorRange(element));}};
   element.addEventListener('beforeinput',before);return()=>element.removeEventListener('beforeinput',before);
  },[locked]);
  const publish=()=>{
@@ -65,6 +74,11 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
   if(replacement.includes('<table') || replacement.includes('|'))replacement=nameInsertedTables(replacement,surrounding);
   const next=source.slice(0,selection.start)+replacement+source.slice(selection.end);
   captureBefore(source,previousSelection ?? selection);renderMarkdownEditor(element,next);if(afterSelection)setMarkdownEditorSelection(element,afterSelection.start,afterSelection.end,afterSelection.backward);else setMarkdownEditorSelection(element,selection.start+replacement.length);record(next,getMarkdownEditorRange(element));element.dataset.empty=next.length===0?'true':'false';emit(next);
+ };
+ nativeFenceInput.current=data=>{
+  const element=host.current;if(!element||locked||!options.autoCloseCodeFences)return false;const source=readMarkdownEditor(element),selection=getMarkdownEditorRange(element);if(!selection.inside)return false;
+  const completion=autoCloseCodeFence(source,selection.start,selection.end,data);if(!completion)return false;
+  captureBefore(source,selection);renderMarkdownEditor(element,completion.value);setMarkdownEditorSelection(element,completion.offset);record(completion.value,getMarkdownEditorRange(element));element.dataset.empty='false';emit(completion.value);return true;
  };
  useLayoutEffect(()=>{
   const element=host.current;if(!element)return;

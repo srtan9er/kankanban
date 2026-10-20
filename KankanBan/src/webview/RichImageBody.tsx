@@ -24,7 +24,7 @@ import {ImageToolbar} from './ImageToolbar.tsx';
 import {flowImageText,imageTextSlots,type ImageExclusion,type ImageTextLine} from './image-layout.ts';
 import type {Request} from './controller.ts';
 import {openLink} from './native.ts';
-import {flowCaretFromPoint,fragmentSourceMap,moveFlowImage,type FlowCaret} from './flow-image-drag.ts';
+import {flowCaretFromPoint,moveFlowImage,type FlowCaret} from './flow-image-drag.ts';
 import {horizontalRule,tableCells,tableAlignment,type InlineText} from './markdown-syntax.ts';
 import {markdownSyntaxInline,markdownSyntaxRevealed,markdownSyntaxRevealRanges,type MarkdownSyntaxRange,type MarkdownSyntaxReveal} from './markdown-syntax-reveal.ts';
 import './image-layout.css';
@@ -32,7 +32,7 @@ import './flow-image-drag.css';
 import './markdown-syntax-reveal.css';
 
 type Atom={kind:'text';text:string;start:number}|{kind:'image';index:number};
-type Segment=Omit<InlineText,'kind'|'start'|'end'> & {kind:InlineText['kind']|'task';start?:number;end?:number;sourceMap?:number[];task?:Paragraph['task'];label?:string;syntaxMarker?:boolean}|{kind:'image';index:number;text:string};
+type Segment=Omit<InlineText,'kind'|'start'|'end'> & {kind:InlineText['kind']|'task';start?:number;end?:number;sourceMap?:number[];task?:Paragraph['task'];label?:string;syntaxMarker?:boolean;flowWhitespace?:boolean;codeLeft?:boolean;codeRight?:boolean}|{kind:'image';index:number;text:string};
 type CodeLine={text:string;start:number;end:number;syntaxMarker?:boolean};
 type Paragraph={kind:'paragraph';tag:'p'|'h1'|'h2'|'h3'|'blockquote'|'pre';segments:Segment[];codeLines?:CodeLine[];size:number;lineHeight:number;metric?:ParagraphMetric;prefix?:string;sourcePrefix?:boolean;rule?:boolean;task?:{offset:number;checked:boolean}};
 type Block=Paragraph|{kind:'object';index:number}|{kind:'gap';start:number;end:number}|{kind:'rule';start:number;end:number}|{kind:'table';rows:Segment[][][];alignment:('left'|'right'|'center')[]};
@@ -52,7 +52,23 @@ const font=(paragraph:Paragraph,segment:Segment,family:string)=>{
  return `${segment.kind!=='image' && segment.italic?'italic ':''}${segment.kind!=='image' && segment.strong?(paragraph.metric?.strongWeight ?? '600'):(code?.weight ?? paragraph.metric?.weight ?? (paragraph.tag.startsWith('h')?'600':'400'))} ${(code?.size ?? paragraph.size)*(segment.kind!=='image' && segment.script ? .75 : 1)}px ${code?.family ?? paragraph.metric?.family ?? (paragraph.tag==='pre' || segment.kind==='code'?MONO_FONT_FAMILY:family)}`;
 };
 const inlineSpacing=(paragraph:Paragraph,segment:Segment)=>segment.kind==='code'?paragraph.metric?.code.letterSpacing ?? paragraph.metric?.letterSpacing ?? 0:paragraph.metric?.letterSpacing ?? 0;
-const inlineChrome=(paragraph:Paragraph,segment:Segment)=>segment.kind==='code' && paragraph.metric?paragraph.metric.code.left+paragraph.metric.code.right:0;
+const inlineChrome=(paragraph:Paragraph,segment:Segment)=>segment.kind==='code' && paragraph.metric?(segment.codeLeft===false?0:paragraph.metric.code.left)+(segment.codeRight===false?0:paragraph.metric.code.right):0;
+/** SPACE is preserved; ordinary paragraph tabs keep the existing collapsed-gap display. */
+function preservedFlowSegments(input:Segment[],splitSpaces=true):Segment[]{
+ return input.flatMap(segment=>{
+  if(segment.kind==='image'||segment.kind==='task'||!(splitSpaces?/[ \t]/:/\t/).test(segment.text))return [segment];
+  const {sourceMap,start,...rest}=segment,parts:Segment[]=[];
+  for(const match of segment.text.matchAll(splitSpaces?/ +|\t+|[^ \t]+/g:/\t+|[^\t]+/g)){
+   const from=match.index,to=from+match[0].length,tab=/^\t+$/.test(match[0]),sourceStart=sourceMap?.[from]??(start===undefined?undefined:start+from),sourceEnd=sourceMap?.[to]??(start===undefined?undefined:start+to),map=tab&&sourceStart!==undefined&&sourceEnd!==undefined?[sourceStart,sourceEnd]:sourceMap?.slice(from,to+1);
+   parts.push({...rest,text:tab?' ':match[0],...(sourceStart===undefined?{}:{start:sourceStart,end:sourceEnd!}),...(map?{sourceMap:map}:{}),flowWhitespace:/^[ \t]+$/.test(match[0]),...(segment.kind==='code'?{codeLeft:from===0,codeRight:to===segment.text.length}:{})});
+  }
+  return parts;
+ });
+}
+function whitespaceItem(segment:Exclude<Segment,{kind:'image'}>,paragraph:Paragraph,family:string):RichInlineItem{
+ const f=font(paragraph,segment,family),letterSpacing=inlineSpacing(paragraph,segment),width=measureNaturalWidth(prepareWithSegments(segment.text,f,{whiteSpace:'pre-wrap',letterSpacing}));
+ return {text:'\uFFFC',font:f,break:'never',extraWidth:width-measureNaturalWidth(prepareWithSegments('\uFFFC',f))+inlineChrome(paragraph,segment)};
+}
 function segments(atoms:Atom[],reveal:readonly MarkdownSyntaxRange[]=[]):Segment[]{
  let value='';const offsets:number[]=[],pictures=new Map<number,number>();
  for(const atom of atoms){if(atom.kind==='image'){pictures.set(value.length,atom.index);value+='\uFFFC';offsets.push(-1);}else{for(let i=0;i<atom.text.length;i++)offsets.push(atom.start+i);value+=atom.text;}}
@@ -91,6 +107,7 @@ function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[],reve
   const fence=/^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(raw);
   if(fence){if(!fenced){fenced={char:fence[1]![0]!,length:fence[1]!.length};if(markdownSyntaxRevealed(reveal,source.start))code.push({text:raw,start:source.start,end:source.end,syntaxMarker:true});continue;}if(fence[1]![0]===fenced.char && fence[1]!.length>=fenced.length && !fence[2]!.trim()){if(markdownSyntaxRevealed(reveal,source.start))code.push({text:raw,start:source.start,end:source.end,syntaxMarker:true});codeBlock();fenced=null;continue;}}
   if(fenced){code.push({text:raw,start:source.start,end:source.end});continue;}
+  const tail=row.at(-1);if(tail?.kind==='text'&&tail.text.endsWith('\r'))tail.text=tail.text.slice(0,-1);
   if(!row.some(atom=>atom.kind==='image') && horizontalRule(raw)){if(markdownSyntaxRevealed(reveal,source.start))blocks.push({kind:'paragraph',tag:'p',rule:true,segments:[{kind:'text',text:raw,start:source.start,end:source.end,syntaxMarker:true}],size:13,lineHeight:20.8});else blocks.push({kind:'rule',start:source.start,end:source.end});continue;}
   const align=rows[rowIndex+1]?tableAlignment(text.slice(rows[rowIndex+1]!.start,rows[rowIndex+1]!.end)):null;
   const header=tableCells(text.slice(source.start,source.end),source.start);
@@ -102,7 +119,7 @@ function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[],reve
    while(rows[rowIndex+1] && cells(rows[rowIndex+1]!) && text.slice(rows[rowIndex+1]!.start,rows[rowIndex+1]!.end).trim()){add(rows[++rowIndex]!);}
    blocks.push({kind:'table',rows:tableRows,alignment:align});continue;
   }
-  if(!raw.trim() && !row.some(atom=>atom.kind==='image')){blocks.push({kind:'gap',start:source.start,end:source.end});continue;}
+  if(!raw.trim() && !row.some(atom=>atom.kind==='image')){if(/[ \t]/.test(raw)){const visible=raw.replace(/\r$/,'');blocks.push({kind:'paragraph',tag:'p',segments:[{kind:'text',text:visible,start:source.start,end:source.start+visible.length}],size:13,lineHeight:20.8});}else blocks.push({kind:'gap',start:source.start,end:source.end});continue;}
   let tag:Paragraph['tag']='p',size=13,lineHeight=20.8,prefix:string|undefined,task:Paragraph['task'];const sourcePrefix:Segment[]=[];
   const first=row[0]?.kind==='text'?row[0]:undefined,heading=/^(#{1,3}) /.exec(first?.text ?? '');
   const trim=(count:number)=>{if(markdownSyntaxRevealed(reveal,first!.start))sourcePrefix.push({kind:'text',text:first!.text.slice(0,count),start:first!.start,end:first!.start+count,syntaxMarker:true});first!.text=first!.text.slice(count);first!.start+=count;};
@@ -112,7 +129,7 @@ function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[],reve
   else if(first && /^[-*] /.test(first.text)){prefix='•';trim(2);}
   blocks.push({kind:'paragraph',tag,segments:[...sourcePrefix,...segments(row,reveal)],size,lineHeight,...(sourcePrefix.length?{sourcePrefix:true}:{}),...(prefix===undefined?{}:{prefix}),...(task?{task}:{})});
  }
- if(fenced)codeBlock();
+ if(fenced){if(text.endsWith('\n')&&markdownSyntaxRevealed(reveal,text.length))code.push({text:'',start:text.length,end:text.length});codeBlock();}
  return blocks;
 }
 function fallbackImage(reference:BodyObject,index:number):CardImage{return reference.image?{...reference.image,name:reference.alt || reference.image.name}:{id:`asset-${index}`,assetId:reference.assetId,name:reference.alt,mime:reference.assetId.endsWith('.jpg')?'image/jpeg':reference.assetId.endsWith('.webp')?'image/webp':reference.assetId.endsWith('.gif')?'image/gif':'image/png',width:1,height:1};}
@@ -356,7 +373,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
   let node:ReactNode=value;
   if(segment.strong)node=<strong>{node}</strong>;if(segment.italic)node=<em>{node}</em>;if(segment.deleted)node=<del>{node}</del>;
   if(segment.script==='sup')node=<sup>{node}</sup>;if(segment.script==='sub')node=<sub>{node}</sub>;
-  if(segment.kind==='code')node=<code style={metric?{fontFamily:metric.code.family,fontSize:metric.code.size,fontWeight:metric.code.weight,letterSpacing:metric.code.letterSpacing}:undefined}>{node}</code>;
+  if(segment.kind==='code')node=<code style={{...(metric?{fontFamily:metric.code.family,fontSize:metric.code.size,fontWeight:metric.code.weight,letterSpacing:metric.code.letterSpacing}:{}),...(segment.codeLeft===false?{paddingLeft:0,borderLeftWidth:0,borderTopLeftRadius:0,borderBottomLeftRadius:0}:{}),...(segment.codeRight===false?{paddingRight:0,borderRightWidth:0,borderTopRightRadius:0,borderBottomRightRadius:0}:{})}}>{node}</code>;
   if(segment.kind==='link')node=<a href={segment.href} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.preventDefault();event.stopPropagation();void openLink(segment.href!);}}>{node}</a>;
   return <span key={index} {...source}>{node}</span>;
  };
@@ -382,26 +399,26 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
    return <table key={index} data-table-block={index} className="markdown-table" style={wrap?{position:'absolute',left:0,top,width,margin:0}:undefined}><thead>{row(block.rows[0]!,0)}</thead><tbody>{block.rows.slice(1).map((cells,r)=>row(cells,r+1))}</tbody></table>;
   }
 
-  if(!wrap){if(block.kind==='gap')return <div className="paragraph-gap" data-source-start={block.start} data-source-end={block.end} key={index}/>;const Tag=block.tag==='p' && references.length?'div':block.tag;return <Tag className={`rich-text-paragraph ${!block.segments.some(segment=>segment.kind==='image')?'rich-text-inset':''} ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{fontFamily:block.metric?.family,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{!block.sourcePrefix && block.task && taskCheck(block.task,block.segments.map(segment=>segment.text).join(''))}{!block.sourcePrefix && block.prefix && <span>{block.prefix} </span>}{block.segments.map((s,i)=>renderSegment(s,i,undefined,undefined,block.metric))}</Tag>;}
+  if(!wrap){if(block.kind==='gap')return <div className="paragraph-gap" data-source-start={block.start} data-source-end={block.end} key={index}/>;const Tag=block.tag==='p' && references.length?'div':block.tag;return <Tag className={`rich-text-paragraph ${!block.segments.some(segment=>segment.kind==='image')?'rich-text-inset':''} ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{fontFamily:block.metric?.family,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{!block.sourcePrefix && block.task && taskCheck(block.task,block.segments.map(segment=>segment.text).join(''))}{!block.sourcePrefix && block.prefix && <span>{block.prefix} </span>}{(block.tag==='pre'?block.segments:preservedFlowSegments(block.segments,false)).map((s,i)=>renderSegment(s,i,undefined,undefined,block.metric))}</Tag>;}
   if(block.kind==='gap'){const y=flowHeight;flowHeight+=textMetrics?.gap ?? 10;return <span key={index} data-source-start={block.start} data-source-end={block.end} style={{position:'absolute',left:0,top:y,height:textMetrics?.gap ?? 10,width:1}}/>;}
   flowHeight+=block.metric?.before ?? 0;
   const contentLeft=insetX+(block.metric?.left ?? 0),contentWidth=Math.max(1,textWidth-(block.metric?.left ?? 0)-(block.metric?.right ?? 0)),contentFree=free.map(rect=>({...rect,x:rect.x-contentLeft}));
   if(block.tag==='pre'){
    const start=flowHeight,lines:{line:ImageTextLine;maps:number[][];syntaxMarker:boolean}[]=[],f=font(block,block.segments[0]!,family);
-   block.codeLines!.forEach(({text:source,start:sourceOffset,syntaxMarker=false},lineIndex)=>{const key=JSON.stringify([source,f]),slot=`${index}:${lineIndex}`;let cached=preparedCode.current.get(slot);if(cached?.key!==key){cached={key,prepared:prepareWithSegments(source,f,{whiteSpace:'pre-wrap',letterSpacing:block.metric?.letterSpacing ?? 0})};preparedCode.current.set(slot,cached);}const result=routeCodeLine(cached.prepared,contentWidth,flowHeight,block.lineHeight,contentFree);let from=0;for(const line of result.lines){const maps=line.fragments.map(fragment=>{const mapped=preformattedSourceMap(source,fragment.text,sourceOffset,from);from=mapped.next;return mapped.offsets;});lines.push({line,maps,syntaxMarker});}flowHeight=result.height;});
+   block.codeLines!.forEach(({text:source,start:sourceOffset,syntaxMarker=false},lineIndex)=>{const key=JSON.stringify([source,f]),slot=`${index}:${lineIndex}`;let cached=preparedCode.current.get(slot);if(cached?.key!==key){cached={key,prepared:prepareWithSegments(source,f,{whiteSpace:'pre-wrap',letterSpacing:block.metric?.letterSpacing ?? 0})};preparedCode.current.set(slot,cached);}const result=routeCodeLine(cached.prepared,contentWidth,flowHeight,block.lineHeight,contentFree);if(!result.lines.length)result.lines.push({x:0,y:flowHeight,width:contentWidth,height:block.lineHeight,fragments:[{itemIndex:0,text:'',gapBefore:0,occupiedWidth:0,start:{segmentIndex:0,graphemeIndex:0},end:{segmentIndex:0,graphemeIndex:0}}]});let from=0;for(const line of result.lines){const maps=line.fragments.map(fragment=>{const mapped=preformattedSourceMap(source,fragment.text,sourceOffset,from);from=mapped.next;return mapped.offsets;});lines.push({line,maps,syntaxMarker});}flowHeight=result.height;});
    const end=flowHeight;flowHeight+=block.metric?.after ?? 4;
    return <pre className="rich-flow-paragraph rich-code-flow" data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:end-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{lines.map(({line,maps,syntaxMarker},i)=><span className="rich-flow-line" key={i} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,j)=>renderSegment({kind:'text',text:fragment.text,start:maps[j]![0]!,end:maps[j]!.at(-1)!,syntaxMarker},j,undefined,maps[j],block.metric))}</span>)}</pre>;
   }
-  const textSegments=!block.sourcePrefix&&block.task?[{kind:'task',text:'\uFFFC',task:block.task,label:block.segments.map(segment=>segment.text).join('')} as Segment,...block.segments]:!block.sourcePrefix&&block.prefix?[{kind:'text',text:block.prefix+' '} as Segment,...block.segments]:block.segments;
+  const textSegments=preservedFlowSegments(!block.sourcePrefix&&block.task?[{kind:'task',text:'\uFFFC',task:block.task,label:block.segments.map(segment=>segment.text).join('')} as Segment,...block.segments]:!block.sourcePrefix&&block.prefix?[{kind:'text',text:block.prefix+' '} as Segment,...block.segments]:block.segments);
   const items:RichInlineItem[]=textSegments.map(segment=>{
-   const f=font(block,segment,family);if(segment.kind==='task')return {text:'\uFFFC',font:f,break:'never',extraWidth:(textMetrics?.taskWidth ?? 20)-measureNaturalWidth(prepareWithSegments('\uFFFC',f))};if(segment.kind!=='image')return {text:segment.text,font:f,letterSpacing:inlineSpacing(block,segment),extraWidth:inlineChrome(block,segment)};
+   const f=font(block,segment,family);if(segment.kind==='task')return {text:'\uFFFC',font:f,break:'never',extraWidth:(textMetrics?.taskWidth ?? 20)-measureNaturalWidth(prepareWithSegments('\uFFFC',f))};if(segment.kind!=='image')return segment.flowWhitespace?whitespaceItem(segment,block,family):{text:segment.text,font:f,letterSpacing:inlineSpacing(block,segment),extraWidth:inlineChrome(block,segment)};
    const glyph=measureNaturalWidth(prepareWithSegments('\uFFFC',f));return {text:'\uFFFC',font:f,break:'never',extraWidth:geometry[segment.index]!.width+8-glyph};
   });
   const key=JSON.stringify(items);let cached=preparedCache.current.get(index);if(cached?.key!==key){cached={key,prepared:prepareRichInline(items)};preparedCache.current.set(index,cached);}
   const result=flowImageText(cached.prepared,contentWidth,flowHeight,block.lineHeight,contentFree as ImageExclusion[],textSegments.map(segment=>segment.kind==='image'?geometry[segment.index]!.height+(captions[segment.index] ?? 0):block.lineHeight)),start=flowHeight;flowHeight=result.height+(block.metric?.after ?? 4);
   const sourceCursors=new Map<number,number>();
   const Tag=block.tag==='p'?'div':block.tag;
-  return <Tag className={`rich-flow-paragraph ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:result.height-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{result.lines.map((line:ImageTextLine,lineIndex)=><span className="rich-flow-line" key={lineIndex} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,i)=>{const segment=textSegments[fragment.itemIndex]!;let map:number[]|undefined;if(segment.kind!=='image' && segment.start!==undefined){const mapped=fragmentSourceMap(segment.text,fragment.text,segment.start,sourceCursors.get(fragment.itemIndex) ?? 0);sourceCursors.set(fragment.itemIndex,mapped.next);map=mapped.offsets;}return <span key={i} style={{marginLeft:fragment.gapBefore}}>{renderSegment(segment,i,fragment.text,map,block.metric)}</span>;})}</span>)}</Tag>;
+  return <Tag className={`rich-flow-paragraph ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:result.height-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{result.lines.map((line:ImageTextLine,lineIndex)=><span className="rich-flow-line" key={lineIndex} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,i)=>{const segment=textSegments[fragment.itemIndex]!,value=segment.kind!=='image'&&segment.flowWhitespace?segment.text:fragment.text;let map:number[]|undefined;if(segment.kind!=='image' && segment.start!==undefined){const mapped=preformattedSourceMap(segment.text,value,segment.start,sourceCursors.get(fragment.itemIndex) ?? 0);sourceCursors.set(fragment.itemIndex,mapped.next);map=mapped.offsets;}return <span key={i} style={{marginLeft:fragment.gapBefore,...(segment.kind!=='image'&&segment.flowWhitespace?{width:fragment.occupiedWidth}:{})}}>{renderSegment(segment,i,value,map,block.metric)}</span>;})}</span>)}</Tag>;
  });
  const extent=Math.max(wrap?flowHeight+insetBottom:0,...geometry.filter(g=>floating(g.layout)).map(g=>g.y+g.height+4));
  const hover=(event:{target:EventTarget;clientX:number;clientY:number})=>{

@@ -12,7 +12,7 @@ import {markdownSyntaxRevealed,markdownSyntaxRevealKey,markdownSyntaxRevealRange
 
 const measurements:{text:string;font:string}[]=[];
 Object.assign(globalThis,{ResizeObserver:class{observe(){}disconnect(){}},OffscreenCanvas:class{getContext(){return {font:'',measureText(text:string){measurements.push({text,font:this.font});return {width:text.length*8};}};}}});
-type Reveal={start:number;end:number;backward?:boolean;scope:'line'|'block'|'all'|'none';selection:boolean;markerStyle:'muted'|'accent'};
+type Reveal={start:number;end:number;backward?:boolean;scope:'line'|'block'|'all'|'none';selection:boolean;markerStyle:'muted'|'accent';revealCodeFences?:boolean};
 const reveal=(start=0,end=start,scope:Reveal['scope']='line'):Reveal=>({start,end,scope,selection:true,markerStyle:'muted'});
 async function fixture(text:string,syntaxReveal:Reveal|undefined,check:(host:HTMLElement)=>void|Promise<void>){
  const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
@@ -107,5 +107,76 @@ test('free-wrap code maps every preserved space, tab and UTF16 boundary exactly 
    const start=Number(element.dataset.sourceStart),value=element.textContent!;assert.equal(value,source.slice(start,Number(element.dataset.sourceEnd)));
    for(let index=0;index<=value.length;index++)assert.equal(formattedOffsetAtPoint(host,element.firstChild!,index),start+index,`source boundary ${start+index}`);
   }
+ });
+});
+test('editing inside a fenced block reveals both fences under line and none scopes without expanding adjacent prose',async()=>{
+ const source='**before**\n\n```ts\n\n  next\n```\n\n**after**',start=source.indexOf('```'),end=source.indexOf('```',start+3)+3;
+ for(const scope of ['line','none'] as const){
+  const option={...reveal(source.indexOf('next'),undefined,scope),revealCodeFences:true};
+  assert.deepEqual(markdownSyntaxRevealRanges(source,option),[{start,end}]);
+  await fixture(source,option,host=>{assert.equal(host.querySelector('pre')!.textContent,source.slice(start,end));assert.equal(markers(host),'```ts```');});
+ }
+ assert.deepEqual(markdownSyntaxRevealRanges(source,{...reveal(source.indexOf('next')),revealCodeFences:false}),[{start:source.indexOf('  next'),end:source.indexOf('  next')+6}]);
+});
+test('a selected or unfinished fenced block expands fully and retains an empty editable line in free flow',async()=>{
+ const image='<image src="../assets/images/'+ '1'.repeat(64)+'.png" layout="float" name="image_0" width="40" height="30" x="80" y="160">secret</image>',source='```ts\n\nnext\n```\n'+image;
+ await fixture(source,{...reveal(source.indexOf('next'),undefined,'line'),revealCodeFences:true},host=>{
+  assert.equal(markers(host),'```ts```');const empty=host.querySelector<HTMLElement>('pre [data-source-start="6"][data-source-end="6"]');assert.ok(empty,'empty source line retains a mapped caret location');
+ });
+ const unfinished='**before**\n\n~~~txt\n\nunfinished';
+ assert.deepEqual(markdownSyntaxRevealRanges(unfinished,{...reveal(2,unfinished.length),revealCodeFences:true}),[{start:0,end:10},{start:11,end:11},{start:12,end:unfinished.length}]);
+});
+test('reading text preserves literal consecutive spaces through the actual stylesheet',async()=>{
+ const style=document.createElement('style');style.textContent=readFileSync(new URL('../src/webview/markdown-syntax-reveal.css',import.meta.url),'utf8');document.head.append(style);
+ try{await fixture('A  **B   C**  D',undefined,host=>{
+  assert.equal(host.querySelector('.rich-image-flow')!.textContent,'A  B   C  D');
+  for(const fragment of host.querySelectorAll('.rich-image-text'))assert.match(getComputedStyle(fragment).whiteSpace,/^(pre-wrap|break-spaces)$/,'reading styles preserve source spaces');
+ });}finally{style.remove();}
+});
+test('free flow retains literal spaces and collapsed tab-gap source ranges with matching measured widths',async()=>{
+ const image='<image src="../assets/images/'+ '2'.repeat(64)+'.png" layout="float" name="image_0" width="40" height="30" x="80" y="160">secret</image>',line='  A  **B   C**\t\tD  ',source=line+'\n'+image;
+ for(const option of [undefined,reveal(0)])await fixture(source,option,host=>{
+  const paragraph=host.querySelector<HTMLElement>('[data-md-kind="p"]')!,expected=option?line.replace(/\t+/g,' '):'  A  B   C D  ';
+  assert.equal(paragraph.textContent,expected);
+  for(const element of paragraph.querySelectorAll<HTMLElement>('[data-source-start]')){
+   const start=Number(element.dataset.sourceStart),end=Number(element.dataset.sourceEnd),text=element.textContent!,raw=source.slice(start,end),tab=/^\t+$/.test(raw);assert.equal(text,tab?' ':raw);
+   if(/^ +$/.test(text))assert.equal(parseFloat(element.parentElement!.style.width),text.length*8,'literal spaces occupy their complete measured width');
+   const map=JSON.parse(element.dataset.sourceMap??'null') as number[]|null;
+   if(map)assert.deepEqual(map,tab?[start,end]:Array.from({length:text.length+1},(_,index)=>start+index));
+  }
+ });
+});
+test('ordinary paragraph tabs keep the same collapsed-gap behavior in native and free layouts',async()=>{
+ const image='<image src="../assets/images/'+ '3'.repeat(64)+'.png" layout="float" name="image_0" width="40" height="30" x="80" y="160">secret</image>';
+ for(const line of ['A\tB','AA\tB','A\t\tB'])for(const suffix of ['', '\n'+image])await fixture(line+suffix,undefined,host=>{
+  const paragraph=host.querySelector('[data-md-kind="p"]')!;assert.equal(paragraph.textContent,line.replace(/\t+/g,' '));
+  const gap=[...paragraph.querySelectorAll<HTMLElement>('[data-source-start]')].find(element=>element.textContent===' ')!;assert.ok(gap);assert.equal(Number(gap.dataset.sourceStart),line.indexOf('\t'));assert.equal(Number(gap.dataset.sourceEnd),line.lastIndexOf('\t')+1);
+  if(suffix)assert.equal(parseFloat(gap.parentElement!.style.width),8,'a collapsed tab gap is measured as one source-font space');
+ });
+});
+test('code-looking lines inside atomic object payloads do not expand surrounding prose',()=>{
+ const table=emptyTableMarkup('').replace('></cell>','>\n```\nunclosed</cell>'),source=table+'\n**after**';assert.ok(source.includes('\n```\n'));
+ assert.deepEqual(markdownSyntaxRevealRanges(source,{...reveal(source.indexOf('after'),undefined,'none'),revealCodeFences:true}),[]);
+});
+test('CRLF ordinary text preserves spaces without rendering a second line terminator',async()=>{
+ const image='<image src="../assets/images/'+ '4'.repeat(64)+'.png" layout="float" name="image_0" width="40" height="30" x="80" y="160">secret</image>',source='A  B\r\nC  D\r\n';
+ for(const suffix of ['',image])await fixture(source+suffix,undefined,host=>{
+  assert.equal(host.querySelector('.rich-image-flow')!.textContent,'A  BC  D');
+  for(const fragment of host.querySelectorAll<HTMLElement>('[data-source-start]')){const from=Number(fragment.dataset.sourceStart),to=Number(fragment.dataset.sourceEnd);if(fragment.textContent)assert.equal(fragment.textContent,source.slice(from,to));}
+ });
+});
+test('preserved spaces inside fragmented inline code retain one set of code borders and padding',async()=>{
+ const style=document.createElement('style');style.textContent='.rich-image-body code{padding:2px 4px;border-left:1px solid;border-right:1px solid}';document.head.append(style);
+ const image='<image src="../assets/images/'+ '5'.repeat(64)+'.png" layout="float" name="image_0" width="40" height="30" x="80" y="160">secret</image>';
+ try{await fixture('`A  B`\n'+image,undefined,host=>{
+  const code=[...host.querySelectorAll('code')];assert.equal(code.map(node=>node.textContent).join(''),'A  B');
+  const chrome=code.reduce((sum,node)=>{const computed=getComputedStyle(node);return sum+parseFloat(computed.paddingLeft)+parseFloat(computed.paddingRight)+parseFloat(computed.borderLeftWidth)+parseFloat(computed.borderRightWidth);},0);
+  assert.equal(chrome,10,'splitting preserves the original left and right code chrome exactly once');
+ });}finally{style.remove();}
+});
+test('an unfinished fence ending with Enter retains its final empty source line inside the code block',async()=>{
+ const source='```ts\n';await fixture(source,{...reveal(source.length),revealCodeFences:true},host=>{
+  assert.equal(host.querySelector('pre')!.textContent,source);
+  assert.ok(host.querySelector('pre [data-source-start="6"][data-source-end="6"]'),'the first editable code line is mapped inside the code block');
  });
 });

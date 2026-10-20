@@ -16,11 +16,17 @@ test('editor settings expose all choices, send partial preferences and reset wit
     await act(async()=>render());
     assert.equal(host.querySelector('h3')?.textContent,uiText('markdownEditor.title'));
     assert.equal(host.querySelectorAll('select').length,3);
-    assert.equal(host.querySelectorAll('input[type=checkbox]').length,3);
+    assert.equal(host.querySelectorAll('input[type=checkbox]').length,6);
+    for(const field of ['revealCodeFences','autoCloseCodeFences','followCaret'] as const){
+      const label=[...host.querySelectorAll('label')].find(item=>item.textContent===uiText(`markdownEditor.${field}`));
+      const input=label?.querySelector('input');assert.ok(input);assert.equal(input.checked,true);
+      await act(async()=>input.click());
+      assert.deepEqual(requests.at(-1),{kind:'markdown-editor-options',options:{[field]:false}});
+    }
     const selects=host.querySelectorAll('select');
     assert.deepEqual([...selects[0]!.options].map(option=>option.value),['line','block','all','none']);
     await act(async()=>{selects[0]!.value='all';selects[0]!.dispatchEvent(new Event('change',{bubbles:true}));});
-    assert.deepEqual(requests[0],{kind:'markdown-editor-options',options:{revealScope:'all'}});
+    assert.deepEqual(requests.at(-1),{kind:'markdown-editor-options',options:{revealScope:'all'}});
     assert.equal((host.querySelector('select') as HTMLSelectElement).value,'all');
     await act(async()=>host.querySelector('button')!.click());
     assert.deepEqual(options,DEFAULT_MARKDOWN_EDITOR_OPTIONS);

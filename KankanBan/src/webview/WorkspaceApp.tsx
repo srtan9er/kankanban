@@ -71,7 +71,7 @@ export type WorkspaceAppProps = {
 export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, startDrag, close, switchWorkspace }: WorkspaceAppProps) {
   useSyncExternalStore(c.subscribe, c.getRevision, c.getRevision);
   const savedEditorOptions=c.view.markdownEditor;
-  const editorOptions=useMemo(()=>markdownEditorOptions(savedEditorOptions),[savedEditorOptions?.revealScope,savedEditorOptions?.markerStyle,savedEditorOptions?.revealSelection,savedEditorOptions?.formatShortcuts,savedEditorOptions?.spellcheck,savedEditorOptions?.copyFormat]);
+  const editorOptions=useMemo(()=>markdownEditorOptions(savedEditorOptions),[savedEditorOptions?.revealScope,savedEditorOptions?.markerStyle,savedEditorOptions?.revealSelection,savedEditorOptions?.revealCodeFences,savedEditorOptions?.autoCloseCodeFences,savedEditorOptions?.followCaret,savedEditorOptions?.formatShortcuts,savedEditorOptions?.spellcheck,savedEditorOptions?.copyFormat]);
   useScrollMemory(JSON.stringify([c.session.root,windowId ?? "main"]));
   const storedFocus=cardId?c.view.windows[windowId!]?.focusId ?? cardId:'manager';
   const allowedFocus=navigationTarget(c.session.state,storedFocus,storedFocus);
