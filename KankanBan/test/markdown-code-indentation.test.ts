@@ -5,8 +5,6 @@ import {act,createElement,createRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {indentFencedCode,type CodeIndentRange} from '../src/webview/markdown-code-indentation.ts';
 import {VisualBodyEditor,getVisualEditorSelection,setVisualEditorSelection} from '../src/webview/VisualBodyEditor.tsx';
-import {MarkdownEditor} from '../src/webview/MarkdownEditor.tsx';
-import {getMarkdownEditorRange,setMarkdownEditorSelection} from '../src/webview/markdown-editor-model.ts';
 import {MarkdownEditorPreferences} from '../src/webview/MarkdownEditorPreferences.ts';
 import {DEFAULT_MARKDOWN_EDITOR_OPTIONS} from '../src/core/markdown-editor-options.ts';
 import {installTabFocusGuard,wasTabFocusGuarded} from '../src/webview/tab-focus-guard.ts';
@@ -46,31 +44,29 @@ test('fences, prose and protected object payloads are never indented; unfinished
 
 Object.assign(globalThis,{ResizeObserver:class{observe(){}disconnect(){}},OffscreenCanvas:class{getContext(){return {font:'',measureText:(text:string)=>({width:text.length*8})};}}});
 const nativeStyle=getComputedStyle,bodyStyle=document.createElement('div').style;bodyStyle.fontSize='13px';bodyStyle.lineHeight='20.8px';bodyStyle.fontFamily='sans-serif';Object.assign(globalThis,{getComputedStyle:(element:Element)=>element.closest('.rich-image-body')?bodyStyle:nativeStyle(element)});
-type Mode='visual'|'source';
-async function fixture(mode:Mode,initial:string,run:(f:{editor:HTMLDivElement;source:()=>string;changes:string[];select:(start:number,end?:number,backward?:boolean)=>void;selection:()=>CodeIndentRange})=>Promise<void>,size:2|4|8=4,disabled=false){
+async function fixture(initial:string,run:(f:{editor:HTMLDivElement;source:()=>string;changes:string[];select:(start:number,end?:number,backward?:boolean)=>void;selection:()=>CodeIndentRange})=>Promise<void>,size:2|4|8=4,disabled=false){
  const host=document.createElement('div'),root=createRoot(host),ref=createRef<HTMLDivElement>(),changes:string[]=[];document.body.append(host);let value=initial;
- const render=()=>root.render(createElement(MarkdownEditorPreferences,{value:{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,indentSize:size,revealScope:'none',revealCodeFences:false}},createElement(mode==='visual'?VisualBodyEditor:MarkdownEditor,{ref,value,disabled,onChange:(next:string)=>{value=next;changes.push(next);render();}})));
- try{await act(async()=>render());const editor=ref.current!;editor.focus();const select=(start:number,end=start,backward=false)=>{if(mode==='visual')setVisualEditorSelection(editor,start,end,backward);else setMarkdownEditorSelection(editor,start,end,backward);};const selection=()=>{if(mode==='source')return getMarkdownEditorRange(editor);const current=getVisualEditorSelection(editor);return range(current.offset,current.end,current.backward);};await run({editor,source:()=>value,changes,select,selection});}finally{await act(async()=>root.unmount());host.remove();}
+ const render=()=>root.render(createElement(MarkdownEditorPreferences,{value:{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,indentSize:size,revealScope:'none',revealCodeFences:false}},createElement(VisualBodyEditor,{ref,value,disabled,onChange:(next:string)=>{value=next;changes.push(next);render();}})));
+ try{await act(async()=>render());const editor=ref.current!;editor.focus();const select=(start:number,end=start,backward=false)=>setVisualEditorSelection(editor,start,end,backward);const selection=()=>{const current=getVisualEditorSelection(editor);return range(current.offset,current.end,current.backward);};await run({editor,source:()=>value,changes,select,selection});}finally{await act(async()=>root.unmount());host.remove();}
 }
 const key=(editor:HTMLElement,name:string,options:KeyboardEventInit={})=>{const event=new KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true,...options});editor.dispatchEvent(event);return event;};
-for(const mode of ['visual','source'] as const){
- test(`${mode}: code Tab and Shift+Tab keep source selections and form one undo transaction`,()=>fixture(mode,'```ts\nalpha\nbeta\n```',async f=>{
-  const before=f.source(),at=before.indexOf('alpha')+2;await act(async()=>f.select(at));await act(async()=>key(f.editor,'Tab'));assert.equal(f.source(),'```ts\nal  pha\nbeta\n```');assert.deepEqual(f.selection(),range(at+2));assert.equal(f.changes.length,1);assert.equal(document.activeElement,f.editor);
-  await act(async()=>key(f.editor,'z',{ctrlKey:true}));assert.equal(f.source(),before);assert.deepEqual(f.selection(),range(at));
-  const start=before.indexOf('alpha'),end=before.indexOf('beta')+4;await act(async()=>f.select(start,end,true));await act(async()=>key(f.editor,'Tab'));assert.equal(f.source(),'```ts\n    alpha\n    beta\n```');assert.deepEqual(f.selection(),range(start+4,end+8,true));
-  await act(async()=>key(f.editor,'Tab',{shiftKey:true}));assert.equal(f.source(),before);assert.deepEqual(f.selection(),range(start,end,true));
-  await act(async()=>key(f.editor,'z',{ctrlKey:true}));assert.equal(f.source(),'```ts\n    alpha\n    beta\n```');assert.deepEqual(f.selection(),range(start+4,end+8,true));
- }));
- test(`${mode}: configured indentation applies even while the global guard has cancelled Tab traversal`,async()=>{
-  const release=installTabFocusGuard(document);try{for(const size of [2,8] as const)await fixture(mode,'```\nx\n```',async f=>{await act(async()=>f.select(4));let event!:KeyboardEvent;await act(async()=>{event=key(f.editor,'Tab');});assert.ok(wasTabFocusGuarded(event));assert.equal(event.defaultPrevented,true);assert.equal(f.source(),'```\n'+' '.repeat(size)+'x\n```');assert.deepEqual(f.selection(),range(4+size));},size);}finally{release();}
+// Markdown-aware editor behavior belongs to visual mode; source mode has separate raw-string regressions.
+test(`visual: code Tab and Shift+Tab keep source selections and form one undo transaction`,()=>fixture('```ts\nalpha\nbeta\n```',async f=>{
+ const before=f.source(),at=before.indexOf('alpha')+2;await act(async()=>f.select(at));await act(async()=>key(f.editor,'Tab'));assert.equal(f.source(),'```ts\nal  pha\nbeta\n```');assert.deepEqual(f.selection(),range(at+2));assert.equal(f.changes.length,1);assert.equal(document.activeElement,f.editor);
+ await act(async()=>key(f.editor,'z',{ctrlKey:true}));assert.equal(f.source(),before);assert.deepEqual(f.selection(),range(at));
+ const start=before.indexOf('alpha'),end=before.indexOf('beta')+4;await act(async()=>f.select(start,end,true));await act(async()=>key(f.editor,'Tab'));assert.equal(f.source(),'```ts\n    alpha\n    beta\n```');assert.deepEqual(f.selection(),range(start+4,end+8,true));
+ await act(async()=>key(f.editor,'Tab',{shiftKey:true}));assert.equal(f.source(),before);assert.deepEqual(f.selection(),range(start,end,true));
+ await act(async()=>key(f.editor,'z',{ctrlKey:true}));assert.equal(f.source(),'```ts\n    alpha\n    beta\n```');assert.deepEqual(f.selection(),range(start+4,end+8,true));
+}));
+test(`visual: configured indentation applies even while the global guard has cancelled Tab traversal`,async()=>{
+ const release=installTabFocusGuard(document);try{for(const size of [2,8] as const)await fixture('```\nx\n```',async f=>{await act(async()=>f.select(4));let event!:KeyboardEvent;await act(async()=>{event=key(f.editor,'Tab');});assert.ok(wasTabFocusGuarded(event));assert.equal(event.defaultPrevented,true);assert.equal(f.source(),'```\n'+' '.repeat(size)+'x\n```');assert.deepEqual(f.selection(),range(4+size));},size);}finally{release();}
+});
+test(`visual: prose, modified Tabs, unrelated cancellation, IME and disabled editors never change source`,async()=>{
+ const release=installTabFocusGuard(document);try{await fixture('prose',async f=>{await act(async()=>f.select(2));for(const shiftKey of [false,true]){let event!:KeyboardEvent;await act(async()=>{event=key(f.editor,'Tab',{shiftKey});});assert.equal(event.defaultPrevented,true);assert.equal(wasTabFocusGuarded(event),true);}assert.equal(f.source(),'prose');assert.equal(f.changes.length,0);assert.deepEqual(f.selection(),range(2));assert.equal(document.activeElement,f.editor);});}finally{release();}
+ await fixture('```\nx\n```',async f=>{
+  await act(async()=>f.select(4));for(const options of [{ctrlKey:true},{metaKey:true},{altKey:true},{isComposing:true}])await act(async()=>key(f.editor,'Tab',options));
+  const prevent=(event:Event)=>event.preventDefault();f.editor.addEventListener('keydown',prevent,true);await act(async()=>key(f.editor,'Tab'));f.editor.removeEventListener('keydown',prevent,true);assert.equal(f.source(),'```\nx\n```');assert.equal(f.changes.length,0);
  });
- test(`${mode}: prose, modified Tabs, unrelated cancellation, IME and disabled editors never change source`,async()=>{
-  const release=installTabFocusGuard(document);try{await fixture(mode,'prose',async f=>{await act(async()=>f.select(2));for(const shiftKey of [false,true]){let event!:KeyboardEvent;await act(async()=>{event=key(f.editor,'Tab',{shiftKey});});assert.equal(event.defaultPrevented,true);assert.equal(wasTabFocusGuarded(event),true);}assert.equal(f.source(),'prose');assert.equal(f.changes.length,0);assert.deepEqual(f.selection(),range(2));assert.equal(document.activeElement,f.editor);});}finally{release();}
-  await fixture(mode,'```\nx\n```',async f=>{
-   await act(async()=>f.select(4));for(const options of [{ctrlKey:true},{metaKey:true},{altKey:true},{isComposing:true}])await act(async()=>key(f.editor,'Tab',options));
-   const prevent=(event:Event)=>event.preventDefault();f.editor.addEventListener('keydown',prevent,true);await act(async()=>key(f.editor,'Tab'));f.editor.removeEventListener('keydown',prevent,true);assert.equal(f.source(),'```\nx\n```');assert.equal(f.changes.length,0);
-  });
-  await fixture(mode,'```\nx\n```',async f=>{await act(async()=>f.select(4));await act(async()=>f.editor.dispatchEvent(new window.CompositionEvent('compositionstart',{bubbles:true})));await act(async()=>key(f.editor,'Tab'));assert.equal(f.source(),'```\nx\n```');assert.equal(f.changes.length,0);});
-  await fixture(mode,'```\nx\n```',async f=>{await act(async()=>f.select(4));await act(async()=>key(f.editor,'Tab'));assert.equal(f.source(),'```\nx\n```');},4,true);
- });
-}
+ await fixture('```\nx\n```',async f=>{await act(async()=>f.select(4));await act(async()=>f.editor.dispatchEvent(new window.CompositionEvent('compositionstart',{bubbles:true})));await act(async()=>key(f.editor,'Tab'));assert.equal(f.source(),'```\nx\n```');assert.equal(f.changes.length,0);});
+ await fixture('```\nx\n```',async f=>{await act(async()=>f.select(4));await act(async()=>key(f.editor,'Tab'));assert.equal(f.source(),'```\nx\n```');},4,true);
+});

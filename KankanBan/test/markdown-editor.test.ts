@@ -49,10 +49,10 @@ test('normal input keeps existing text nodes and caret while emitting complete M
  const first=editor.firstChild as Text;first.insertData(3,'X');setMarkdownEditorSelection(editor,4);await act(async()=>editor.dispatchEvent(new Event('input',{bubbles:true})));
  assert.equal(editor.firstChild,first);assert.equal(document.getSelection()!.anchorNode,first);assert.equal(document.getSelection()!.anchorOffset,4);assert.equal(changes.at(-1),'befXore '+tag+' after');
 }));
-test('Enter and plain paste keep newlines, sanitize HTML and fold only valid pasted tokens',()=>fixture('start',async(editor,changes)=>{
+test('Enter and plain paste keep raw newlines and token attributes while ignoring clipboard HTML',()=>fixture('start',async(editor,changes)=>{
  setMarkdownEditorSelection(editor,5);await act(async()=>editor.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));assert.equal(changes.at(-1),'start\n');
  await act(async()=>clipboard(editor,'paste',{'text/plain':tag+'\r\nnext','text/html':'<img src="https://evil.test/x"><script>bad()</script>'}));
- const named=tag.replace('layout="float"','layout="float" name="image_0"');assert.equal(changes.at(-1),'start\n'+named+'\nnext');assert.equal(editor.querySelectorAll('[data-markdown-token]').length,1);assert.equal(editor.querySelector('img,script'),null);assert.equal(getMarkdownEditorSelection(editor).offset,('start\n'+named+'\nnext').length);
+ assert.equal(changes.at(-1),'start\n'+tag+'\r\nnext');assert.equal(editor.querySelectorAll('[data-markdown-token]').length,1);assert.equal(editor.querySelector('[data-markdown-token]')!.getAttribute('data-markdown-token'),tag);assert.equal(editor.querySelector('img,script'),null);assert.equal(getMarkdownEditorSelection(editor).offset,('start\n'+tag+'\r\nnext').length);
 }));
 test('one Enter exposes a caret line immediately without adding a second source newline',()=>fixture('start',async(editor,changes)=>{
  setMarkdownEditorSelection(editor,5);await act(async()=>editor.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
@@ -117,23 +117,22 @@ test('true external source changes reset history; disabled history keys cannot l
  setMarkdownEditorSelection(editor,value.length);await act(async()=>clipboard(editor,'paste',{'text/plain':' edit'}));disabled=true;await act(async()=>render());let core=0;const global=()=>core++;window.addEventListener('keydown',global);try{await act(async()=>shortcut(editor,'z'));assert.equal(readMarkdownEditor(editor),'external edit');assert.equal(core,0);}finally{window.removeEventListener('keydown',global);}
  }finally{await act(async()=>root.unmount());host.remove();}
 });
-test('copy-pasting a named image retains the original name, names the copy and undoes as one step',()=>fixture(tag.replace('layout="float"','layout="float" name="image_7"'),async(editor)=>{
- const named=readMarkdownEditor(editor);setMarkdownEditorSelection(editor,0);await act(async()=>clipboard(editor,'paste',{'text/plain':named+'\n'}));assert.deepEqual([...editor.querySelectorAll('[data-markdown-token]')].map(atom=>atom.textContent),['<image_8>','<image_7>']);
+test('copy-pasting a named image preserves both raw names and undoes as one step',()=>fixture(tag.replace('layout="float"','layout="float" name="image_7"'),async(editor)=>{
+ const named=readMarkdownEditor(editor);setMarkdownEditorSelection(editor,0);await act(async()=>clipboard(editor,'paste',{'text/plain':named+'\n'}));assert.equal(readMarkdownEditor(editor),named+'\n'+named);assert.deepEqual([...editor.querySelectorAll('[data-markdown-token]')].map(atom=>atom.getAttribute('data-markdown-token')),[named,named]);
  await act(async()=>shortcut(editor,'z'));assert.equal(readMarkdownEditor(editor),named);assert.equal(editor.querySelector('[data-markdown-token]')!.textContent,'<image_7>');
 }));
 
-test('source formatting shortcuts wrap and toggle selected text using local history',async()=>{
- for(const {key,shift,mark} of [{key:'b',shift:false,mark:'**'},{key:'i',shift:false,mark:'*'},{key:'x',shift:true,mark:'~~'}])await fixture('before text after',async editor=>{
-  setMarkdownEditorSelection(editor,7,11);await act(async()=>shortcut(editor,key,shift));assert.equal(readMarkdownEditor(editor),`before ${mark}text${mark} after`);
-  assert.deepEqual(getMarkdownEditorRange(editor),{start:7+mark.length,end:11+mark.length,backward:false,inside:true});
-  await act(async()=>shortcut(editor,key,shift));assert.equal(readMarkdownEditor(editor),'before text after');
-  await act(async()=>shortcut(editor,'z'));assert.equal(readMarkdownEditor(editor),`before ${mark}text${mark} after`);
+test('source formatting shortcuts preserve selected raw text and leave local history for actual source edits',async()=>{
+ for(const {key,shift} of [{key:'b',shift:false},{key:'i',shift:false},{key:'x',shift:true}])await fixture('before text after',async(editor,changes)=>{
+  setMarkdownEditorSelection(editor,7,11);let event!:KeyboardEvent;await act(async()=>{event=shortcut(editor,key,shift);});assert.equal(event.defaultPrevented,true);assert.equal(readMarkdownEditor(editor),'before text after');assert.equal(changes.length,0);
+  assert.deepEqual(getMarkdownEditorRange(editor),{start:7,end:11,backward:false,inside:true});
+  await act(async()=>clipboard(editor,'paste',{'text/plain':'**raw**'}));assert.equal(readMarkdownEditor(editor),'before **raw** after');
   await act(async()=>shortcut(editor,'z'));assert.equal(readMarkdownEditor(editor),'before text after');assert.deepEqual(getMarkdownEditorRange(editor),{start:7,end:11,backward:false,inside:true});
  });
 });
-test('empty selection formats the current line with its original middle caret and italic toggling preserves bold',async()=>{
- await fixture('word',async editor=>{setMarkdownEditorSelection(editor,2);await act(async()=>shortcut(editor,'b'));assert.equal(readMarkdownEditor(editor),'**word**');assert.equal(getMarkdownEditorSelection(editor).offset,4);await act(async()=>shortcut(editor,'z'));assert.equal(readMarkdownEditor(editor),'word');assert.equal(getMarkdownEditorSelection(editor).offset,2);});
- await fixture('**word**',async editor=>{setMarkdownEditorSelection(editor,2,6);await act(async()=>shortcut(editor,'i'));assert.equal(readMarkdownEditor(editor),'***word***');await act(async()=>shortcut(editor,'i'));assert.equal(readMarkdownEditor(editor),'**word**');});
+test('source collapsed and marked-text formatting shortcuts keep their exact caret and literal source',async()=>{
+ await fixture('word',async(editor,changes)=>{setMarkdownEditorSelection(editor,2);await act(async()=>shortcut(editor,'b'));assert.equal(readMarkdownEditor(editor),'word');assert.equal(getMarkdownEditorSelection(editor).offset,2);assert.equal(changes.length,0);await act(async()=>clipboard(editor,'paste',{'text/plain':'!'}));assert.equal(readMarkdownEditor(editor),'wo!rd');await act(async()=>shortcut(editor,'z'));assert.equal(readMarkdownEditor(editor),'word');assert.equal(getMarkdownEditorSelection(editor).offset,2);});
+ await fixture('**word**',async editor=>{setMarkdownEditorSelection(editor,2,6);await act(async()=>shortcut(editor,'i'));assert.equal(readMarkdownEditor(editor),'**word**');await act(async()=>shortcut(editor,'i'));assert.equal(readMarkdownEditor(editor),'**word**');assert.deepEqual(getMarkdownEditorRange(editor),{start:2,end:6,backward:false,inside:true});});
 });
 test('public source insertion uses the selected position and the same naming and undo transaction',()=>fixture('before after',async editor=>{
  assert.equal(typeof markdownEditorApi.insertMarkdownEditorMarkup,'function','source insertion API must be exported');
@@ -149,9 +148,9 @@ test('source insertion rejects disabled, composing and unmounted editors, and pa
  assert.equal(markdownEditorApi.insertMarkdownEditorMarkup(document.createElement('div'),'bad'),false);
 });
 
-test('source editor respects local spelling and formatting shortcut options',async()=>{
+test('source editor respects local spelling while formatting preferences cannot rewrite source',async()=>{
  const host=document.createElement('div'),root=createRoot(host),changes:string[]=[];document.body.append(host);
- try{await act(async()=>root.render(createElement(MarkdownEditorPreferences,{value:{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,formatShortcuts:false,spellcheck:false}},createElement(MarkdownEditor,{value:'word',onChange:value=>changes.push(value)}))));const editor=host.querySelector<HTMLDivElement>('[data-markdown-editor]')!;editor.focus();setMarkdownEditorSelection(editor,0,4);await act(async()=>shortcut(editor,'b'));assert.equal(editor.getAttribute('spellcheck'),'false');assert.equal(readMarkdownEditor(editor),'word');assert.deepEqual(changes,[]);}finally{await act(async()=>root.unmount());host.remove();}
+ try{for(const formatShortcuts of [false,true]){await act(async()=>root.render(createElement(MarkdownEditorPreferences,{value:{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,formatShortcuts,spellcheck:false}},createElement(MarkdownEditor,{value:'word',onChange:value=>changes.push(value)}))));const editor=host.querySelector<HTMLDivElement>('[data-markdown-editor]')!;editor.focus();setMarkdownEditorSelection(editor,0,4);await act(async()=>shortcut(editor,'b'));assert.equal(editor.getAttribute('spellcheck'),'false');assert.equal(readMarkdownEditor(editor),'word');assert.deepEqual(changes,[]);}}finally{await act(async()=>root.unmount());host.remove();}
 });
 
 test('source paste prioritizes internal Markdown over external plain text and copy also carries raw internal MIME',()=>fixture('before ',async editor=>{
@@ -159,6 +158,6 @@ test('source paste prioritizes internal Markdown over external plain text and co
  setMarkdownEditorSelection(editor,7,15);const copied=clipboard(editor,'copy');assert.equal(copied['text/plain'],'**bold**');assert.equal(copied['application/x-kankanban-markdown'],'**bold**');
 }));
 
-test('source superscript shortcut recognizes Windows plus key events',()=>fixture('word',async editor=>{
- setMarkdownEditorSelection(editor,0,4);await act(async()=>editor.dispatchEvent(new KeyboardEvent('keydown',{key:'+',code:'Equal',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true})));assert.equal(readMarkdownEditor(editor),'^word^');
+test('source Windows superscript shortcut cancels rich formatting and retains the selected string',()=>fixture('word',async(editor,changes)=>{
+ setMarkdownEditorSelection(editor,0,4);const event=new KeyboardEvent('keydown',{key:'+',code:'Equal',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true});await act(async()=>editor.dispatchEvent(event));assert.equal(event.defaultPrevented,true);assert.equal(readMarkdownEditor(editor),'word');assert.deepEqual(getMarkdownEditorRange(editor),{start:0,end:4,backward:false,inside:true});assert.equal(changes.length,0);
 }));

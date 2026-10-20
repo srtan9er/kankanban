@@ -9,8 +9,6 @@ import {inlineText} from '../src/core/markdown-syntax.ts';
 import {parseBodyObjects} from '../src/core/body-objects.ts';
 import {emptyTableMarkup} from '../src/core/table-markdown.ts';
 import {VisualBodyEditor,getVisualEditorSelection,setVisualEditorSelection} from '../src/webview/VisualBodyEditor.tsx';
-import {MarkdownEditor} from '../src/webview/MarkdownEditor.tsx';
-import {getMarkdownEditorRange,setMarkdownEditorSelection} from '../src/webview/markdown-editor-model.ts';
 import {MarkdownEditorPreferences} from '../src/webview/MarkdownEditorPreferences.ts';
 import {DEFAULT_MARKDOWN_EDITOR_OPTIONS} from '../src/core/markdown-editor-options.ts';
 
@@ -62,30 +60,29 @@ test('collapsed inline-code formatting preserves atomic image and table lines wi
 
 Object.assign(globalThis,{ResizeObserver:class{observe(){}disconnect(){}},OffscreenCanvas:class{getContext(){return {font:'',measureText:(text:string)=>({width:text.length*8})};}}});
 const nativeStyle=getComputedStyle,bodyStyle=document.createElement('div').style;bodyStyle.fontSize='13px';bodyStyle.lineHeight='20.8px';bodyStyle.fontFamily='sans-serif';Object.assign(globalThis,{getComputedStyle:(element:Element)=>element.closest('.rich-image-body')?bodyStyle:nativeStyle(element)});
-async function fixture(mode:'visual'|'source',initial:string,run:(f:{editor:HTMLDivElement;source:()=>string;changes:string[];select:(start:number,end?:number,backward?:boolean)=>void;selection:()=>FormattedRange})=>Promise<void>,enabled=true){
+async function fixture(initial:string,run:(f:{editor:HTMLDivElement;source:()=>string;changes:string[];select:(start:number,end?:number,backward?:boolean)=>void;selection:()=>FormattedRange})=>Promise<void>,enabled=true){
  const host=document.createElement('div'),root=createRoot(host),ref=createRef<HTMLDivElement>(),changes:string[]=[];document.body.append(host);let value=initial;
- const render=()=>root.render(createElement(MarkdownEditorPreferences,{value:{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,formatShortcuts:enabled}},createElement(mode==='visual'?VisualBodyEditor:MarkdownEditor,{ref,value,onChange:(next:string)=>{value=next;changes.push(next);render();}})));
- try{await act(async()=>render());const editor=ref.current!;editor.focus();const select=(start:number,end=start,backward=false)=>{if(mode==='visual')setVisualEditorSelection(editor,start,end,backward);else setMarkdownEditorSelection(editor,start,end,backward);};const selection=()=>{if(mode==='source')return getMarkdownEditorRange(editor);const current=getVisualEditorSelection(editor);return range(current.offset,current.end,current.backward);};await run({editor,source:()=>value,changes,select,selection});}finally{await act(async()=>root.unmount());host.remove();}
+ const render=()=>root.render(createElement(MarkdownEditorPreferences,{value:{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,formatShortcuts:enabled}},createElement(VisualBodyEditor,{ref,value,onChange:(next:string)=>{value=next;changes.push(next);render();}})));
+ try{await act(async()=>render());const editor=ref.current!;editor.focus();const select=(start:number,end=start,backward=false)=>setVisualEditorSelection(editor,start,end,backward);const selection=()=>{const current=getVisualEditorSelection(editor);return range(current.offset,current.end,current.backward);};await run({editor,source:()=>value,changes,select,selection});}finally{await act(async()=>root.unmount());host.remove();}
 }
 const key=(editor:HTMLElement,name:string,shiftKey=false)=>editor.dispatchEvent(new KeyboardEvent('keydown',{key:name,code:name==='+'?'Equal':'',ctrlKey:true,shiftKey,bubbles:true,cancelable:true}));
-for(const mode of ['visual','source'] as const){
- test(`${mode}: no-selection format shortcuts affect the current line, retain caret and undo in one step`,async()=>{
-  for(const [_mark,delimiter,name,shift] of marks)await fixture(mode,'before\r\nAlpha  beta\r\nafter',async f=>{
-   const before=f.source(),at=before.indexOf('Alpha')+2;await act(async()=>f.select(at));await act(async()=>key(f.editor,name,shift));assert.equal(f.source(),'before\r\n'+delimiter+'Alpha  beta'+delimiter+'\r\nafter');assert.deepEqual(f.selection(),range(at+delimiter.length));assert.equal(document.getSelection()?.isCollapsed,true);assert.equal(f.changes.length,1);
-   await act(async()=>key(f.editor,'z'));assert.equal(f.source(),before);assert.deepEqual(f.selection(),range(at));await act(async()=>key(f.editor,'y'));assert.deepEqual(f.selection(),range(at+delimiter.length));
-   await act(async()=>key(f.editor,name,shift));assert.equal(f.source(),before);assert.deepEqual(f.selection(),range(at));
-  });
+// Markdown-aware editor behavior belongs to visual mode; source mode has separate raw-string regressions.
+test(`visual: no-selection format shortcuts affect the current line, retain caret and undo in one step`,async()=>{
+ for(const [_mark,delimiter,name,shift] of marks)await fixture('before\r\nAlpha  beta\r\nafter',async f=>{
+  const before=f.source(),at=before.indexOf('Alpha')+2;await act(async()=>f.select(at));await act(async()=>key(f.editor,name,shift));assert.equal(f.source(),'before\r\n'+delimiter+'Alpha  beta'+delimiter+'\r\nafter');assert.deepEqual(f.selection(),range(at+delimiter.length));assert.equal(document.getSelection()?.isCollapsed,true);assert.equal(f.changes.length,1);
+  await act(async()=>key(f.editor,'z'));assert.equal(f.source(),before);assert.deepEqual(f.selection(),range(at));await act(async()=>key(f.editor,'y'));assert.deepEqual(f.selection(),range(at+delimiter.length));
+  await act(async()=>key(f.editor,name,shift));assert.equal(f.source(),before);assert.deepEqual(f.selection(),range(at));
  });
- test(`${mode}: disabled shortcuts and collapsed code literals do not emit changes`,async()=>{
-  await fixture(mode,'Alpha',async f=>{await act(async()=>f.select(2));await act(async()=>key(f.editor,'b'));assert.equal(f.source(),'Alpha');assert.equal(f.changes.length,0);},false);
-  await fixture(mode,'```\n*literal*\n```',async f=>{await act(async()=>f.select(7));await act(async()=>key(f.editor,'b'));assert.equal(f.source(),'```\n*literal*\n```');assert.equal(f.changes.length,0);});
- });
- test(`${mode}: whole-line formatting across an inline object preserves its source and outside caret`,()=>{
-  const object='<image src="../assets/images/'+'b'.repeat(64)+'.png" name="image_0" layout="inline" width="80">caption</image>',source='left '+object+' right';
-  return fixture(mode,source,async f=>{const at=source.lastIndexOf('right')+2;await act(async()=>f.select(at));await act(async()=>key(f.editor,'b'));assert.equal(f.source(),'**'+source+'**');assert.deepEqual(f.selection(),range(at+2));await act(async()=>key(f.editor,'b'));assert.equal(f.source(),source);assert.deepEqual(f.selection(),range(at));});
- });
- test(`${mode}: collapsed inline-code shortcut keeps objects atomic and creates no change or history entry`,()=>{
-  const object='<image src="../assets/images/'+'d'.repeat(64)+'.png" name="image_0" layout="inline" width="80">caption</image>',source='left '+object+' right';
-  return fixture(mode,source,async f=>{const at=source.length;await act(async()=>f.select(at));await act(async()=>key(f.editor,'`'));assert.equal(parseBodyObjects(f.source()).length,1);assert.equal(f.source(),source);assert.deepEqual(f.selection(),range(at));assert.equal(f.changes.length,0);await act(async()=>key(f.editor,'b'));assert.equal(f.source(),'**'+source+'**');await act(async()=>key(f.editor,'z'));assert.equal(f.source(),source);assert.deepEqual(f.selection(),range(at));});
- });
-}
+});
+test(`visual: disabled shortcuts and collapsed code literals do not emit changes`,async()=>{
+ await fixture('Alpha',async f=>{await act(async()=>f.select(2));await act(async()=>key(f.editor,'b'));assert.equal(f.source(),'Alpha');assert.equal(f.changes.length,0);},false);
+ await fixture('```\n*literal*\n```',async f=>{await act(async()=>f.select(7));await act(async()=>key(f.editor,'b'));assert.equal(f.source(),'```\n*literal*\n```');assert.equal(f.changes.length,0);});
+});
+test(`visual: whole-line formatting across an inline object preserves its source and outside caret`,()=>{
+ const object='<image src="../assets/images/'+'b'.repeat(64)+'.png" name="image_0" layout="inline" width="80">caption</image>',source='left '+object+' right';
+ return fixture(source,async f=>{const at=source.lastIndexOf('right')+2;await act(async()=>f.select(at));await act(async()=>key(f.editor,'b'));assert.equal(f.source(),'**'+source+'**');assert.deepEqual(f.selection(),range(at+2));await act(async()=>key(f.editor,'b'));assert.equal(f.source(),source);assert.deepEqual(f.selection(),range(at));});
+});
+test(`visual: collapsed inline-code shortcut keeps objects atomic and creates no change or history entry`,()=>{
+ const object='<image src="../assets/images/'+'d'.repeat(64)+'.png" name="image_0" layout="inline" width="80">caption</image>',source='left '+object+' right';
+ return fixture(source,async f=>{const at=source.length;await act(async()=>f.select(at));await act(async()=>key(f.editor,'`'));assert.equal(parseBodyObjects(f.source()).length,1);assert.equal(f.source(),source);assert.deepEqual(f.selection(),range(at));assert.equal(f.changes.length,0);await act(async()=>key(f.editor,'b'));assert.equal(f.source(),'**'+source+'**');await act(async()=>key(f.editor,'z'));assert.equal(f.source(),source);assert.deepEqual(f.selection(),range(at));});
+});

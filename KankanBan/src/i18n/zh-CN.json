@@ -1371,15 +1371,15 @@
     "selectionHelp": "在按行或段落显示时，跨行选择也展开涉及的行。选择“始终隐藏”时不展开。",
     "revealCodeFences": "编辑代码块时显示完整源码",
     "codeFencesHelp": "按行或段落显示符号时，展开当前代码块的起止围栏。“始终隐藏”优先，隐藏围栏时仍可退格取消代码块。",
-    "autoCloseCodeFences": "输入第三个反引号时自动补齐代码围栏",
-    "autoContinueBlocks": "回车时自动延续引用和列表",
+    "autoCloseCodeFences": "排版编辑中自动补齐代码围栏",
+    "autoContinueBlocks": "排版编辑中回车自动延续引用和列表",
     "continueBlocksHelp": "在引用、无序或有序列表中按回车继续下一项；当前行为空时再按回车退出。Shift+Enter 仅换行，不延续格式。",
     "followCaret": "输入或删除后滚动到光标位置",
     "indentSize": "代码缩进宽度",
     "indentSpaces": "{arg0} 个空格",
-    "indentHelp": "代码块内按 Tab 缩进，Shift+Tab 取消缩进；选中多行时一起处理。应用内始终禁用 Tab 默认切换焦点。",
-    "mergeAdjacentFormatting": "自动合并相邻的相同文字格式",
-    "formatShortcuts": "启用格式快捷键",
+    "indentHelp": "排版编辑的代码块内按 Tab 缩进，Shift+Tab 取消缩进；选中多行时一起处理。源码模式中 Tab 仅插入制表符。应用内始终禁用 Tab 默认切换焦点。",
+    "mergeAdjacentFormatting": "排版编辑中自动合并相邻的相同文字格式",
+    "formatShortcuts": "启用排版编辑格式快捷键",
     "shortcutsHelp": "Ctrl+B 粗体、Ctrl+I 斜体、Ctrl+Shift+X 删除线、Ctrl+` 行内代码、Ctrl+= 下标、Ctrl+Shift+= 上标；未选中文字时作用于当前整行。Ctrl+1／2／3 切换或取消当前行的对应级别标题。",
     "spellcheck": "启用系统拼写检查",
     "copyFormat": "排版编辑复制到其他应用时",
@@ -1387,6 +1387,6 @@
     "copyPlain": "仅复制文字",
     "copyHelp": "KankanBan 内部复制粘贴仍保留 Markdown 与图片、表格引用；源码模式对外复制始终保留原文。",
     "reset": "恢复编辑器默认设置",
-    "sourceHelp": "全文源码模式仍只通过正文右下角的切换按钮进入和退出；显示范围设置不会替你切换模式。"
+    "sourceHelp": "源码模式只编辑原始字符串，不执行自动补全、引用／列表续写、格式合并或格式快捷键。Enter 只换行，Tab 只插入制表符。仍通过正文右下角按钮切换模式。"
   }
 }

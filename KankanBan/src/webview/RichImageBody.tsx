@@ -90,7 +90,7 @@ function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[],reve
  const append=(value:string,start:number)=>{let offset=start;value.split('\n').forEach((line,index)=>{if(index){finish(offset-1);}if(line){const last=row.at(-1);if(last?.kind==='text' && last.start+last.text.length===offset)last.text+=line;else row.push({kind:'text',text:line,start:offset});}offset+=line.length+1;});};
  let cursor=0;
  references.forEach((reference,index)=>{append(text.slice(cursor,reference.start),cursor);if(geometry[index]!.layout==='inline')row.push({kind:'image',index});cursor=reference.end;});
- append(text.slice(cursor),cursor);if(row.length)finish(text.length);
+ append(text.slice(cursor),cursor);if(row.length||text.endsWith('\n'))finish(text.length);
  // Tables occupy a block at their source position; their size cannot move them to another text line.
  const separated=rows.flatMap(source=>{
   if(!source.atoms.some(atom=>atom.kind==='image' && references[atom.index]?.table))return [source];
@@ -127,10 +127,10 @@ function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[],reve
   else if(first&&/^( {0,3})>([ \t]|$)/.test(first.text)){tag='blockquote';trim(/^( {0,3})>([ \t]|$)/.exec(first.text)![0].length);}
   else if(first && /^[-*] \[[ xX]\] /.test(first.text)){task={offset:first.start+3,checked:first.text[3]?.toLowerCase()==='x'};trim(6);}
   else if(first && /^[-*] /.test(first.text)&&!starOnlyLine(raw)){prefix='•';trim(2);}
-  const content=segments(row,reveal);if(tag==='blockquote'&&!content.length)content.push({kind:'text',text:'',start:first!.start,end:first!.start});
+  const content=segments(row,reveal);if(first&&!content.length&&(tag!=='p'||prefix!==undefined||task))content.push({kind:'text',text:'',start:first.start,end:first.start});
   blocks.push({kind:'paragraph',tag,segments:[...sourcePrefix,...content],size,lineHeight,...(sourcePrefix.length?{sourcePrefix:true}:{}),...(prefix===undefined?{}:{prefix}),...(task?{task}:{})});
  }
- if(fenced){if(text.endsWith('\n')&&markdownSyntaxRevealed(reveal,text.length))code.push({text:'',start:text.length,end:text.length});if(!code.length)code.push({text:'',start:fenced.contentStart,end:fenced.contentStart});codeBlock();}
+ if(fenced){if(text.endsWith('\n')&&code.at(-1)?.start!==text.length&&markdownSyntaxRevealed(reveal,text.length))code.push({text:'',start:text.length,end:text.length});if(!code.length)code.push({text:'',start:fenced.contentStart,end:fenced.contentStart});codeBlock();}
  return blocks;
 }
 function fallbackImage(reference:BodyObject,index:number):CardImage{return reference.image?{...reference.image,name:reference.alt || reference.image.name}:{id:`asset-${index}`,assetId:reference.assetId,name:reference.alt,mime:reference.assetId.endsWith('.jpg')?'image/jpeg':reference.assetId.endsWith('.webp')?'image/webp':reference.assetId.endsWith('.gif')?'image/gif':'image/png',width:1,height:1};}
@@ -417,11 +417,12 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
   });
   const key=JSON.stringify(items);let cached=preparedCache.current.get(index);if(cached?.key!==key){cached={key,prepared:prepareRichInline(items)};preparedCache.current.set(index,cached);}
   const result=flowImageText(cached.prepared,contentWidth,flowHeight,block.lineHeight,contentFree as ImageExclusion[],textSegments.map(segment=>segment.kind==='image'?geometry[segment.index]!.height+(captions[segment.index] ?? 0):block.lineHeight)),start=flowHeight;
-  if(block.tag==='blockquote'&&!result.lines.length){result.lines.push({x:0,y:flowHeight,width:contentWidth,height:block.lineHeight,fragments:[{itemIndex:0,text:'',gapBefore:0,occupiedWidth:0,start:{segmentIndex:0,graphemeIndex:0},end:{segmentIndex:0,graphemeIndex:0}}]});result.height=flowHeight+block.lineHeight;}
+  const emptyIndex=textSegments.findIndex(segment=>segment.kind!=='image'&&segment.start!==undefined&&segment.text===''),emptySegment=emptyIndex<0?undefined:textSegments[emptyIndex];
+  if(emptySegment&&!result.lines.length){result.lines.push({x:0,y:flowHeight,width:contentWidth,height:block.lineHeight,fragments:[]});result.height=flowHeight+block.lineHeight;}
   flowHeight=result.height+(block.metric?.after ?? 4);
   const sourceCursors=new Map<number,number>();
   const Tag=block.tag==='p'?'div':block.tag;
-  return <Tag className={`rich-flow-paragraph ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:result.height-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{result.lines.map((line:ImageTextLine,lineIndex)=><span className="rich-flow-line" key={lineIndex} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,i)=>{const segment=textSegments[fragment.itemIndex]!,value=segment.kind!=='image'&&segment.flowWhitespace?segment.text:fragment.text;let map:number[]|undefined;if(segment.kind!=='image' && segment.start!==undefined){const mapped=preformattedSourceMap(segment.text,value,segment.start,sourceCursors.get(fragment.itemIndex) ?? 0);sourceCursors.set(fragment.itemIndex,mapped.next);map=mapped.offsets;}return <span key={i} style={{marginLeft:fragment.gapBefore,...(segment.kind!=='image'&&segment.flowWhitespace?{width:fragment.occupiedWidth}:{})}}>{renderSegment(segment,i,value,map,block.metric)}</span>;})}</span>)}</Tag>;
+  return <Tag className={`rich-flow-paragraph ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:result.height-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{result.lines.map((line:ImageTextLine,lineIndex)=><span className="rich-flow-line" key={lineIndex} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,i)=>{const segment=textSegments[fragment.itemIndex]!,value=segment.kind!=='image'&&segment.flowWhitespace?segment.text:fragment.text;let map:number[]|undefined;if(segment.kind!=='image' && segment.start!==undefined){const mapped=preformattedSourceMap(segment.text,value,segment.start,sourceCursors.get(fragment.itemIndex) ?? 0);sourceCursors.set(fragment.itemIndex,mapped.next);map=mapped.offsets;}return <span key={i} style={{marginLeft:fragment.gapBefore,...(segment.kind!=='image'&&segment.flowWhitespace?{width:fragment.occupiedWidth}:{})}}>{renderSegment(segment,i,value,map,block.metric)}</span>;})}{emptySegment&&lineIndex===result.lines.length-1&&!line.fragments.some(fragment=>fragment.itemIndex===emptyIndex)&&<span key="empty-source">{renderSegment(emptySegment,emptyIndex,undefined,undefined,block.metric)}</span>}</span>)}</Tag>;
  });
  const extent=Math.max(wrap?flowHeight+insetBottom:0,...geometry.filter(g=>floating(g.layout)).map(g=>g.y+g.height+4));
  const hover=(event:{target:EventTarget;clientX:number;clientY:number})=>{
