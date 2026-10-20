@@ -11,7 +11,7 @@ export const formattedExcluded='.image-placement,.table-floating-dock,.image-edi
 type Unit={element:HTMLElement;offsets:number[];start:number;end:number;atomic:boolean};
 function excluded(element:Element,root:HTMLElement){const match=element.closest(formattedExcluded);return !!match && root.contains(match);}
 function units(root:HTMLElement):Unit[]{
- const text=[...root.querySelectorAll<HTMLElement>('[data-source-start]')].filter(element=>!excluded(element,root) && ![...element.querySelectorAll('[data-source-start]')].some(child=>!excluded(child,root))).flatMap(element=>{
+ const text=[...root.querySelectorAll<HTMLElement>('[data-source-start]')].filter(element=>!excluded(element,root) && ![...element.querySelectorAll('[data-source-start]')].some(child=>!child.hasAttribute('data-editor-caret-anchor')&&!excluded(child,root))).flatMap(element=>{
   const start=Number(element.dataset.sourceStart),end=Number(element.dataset.sourceEnd ?? start);if(!Number.isSafeInteger(start)||start<0||!Number.isSafeInteger(end))return [];
   let offsets:number[]|undefined;try{const parsed:unknown=JSON.parse(element.dataset.sourceMap ?? 'null');if(Array.isArray(parsed)&&parsed.length===(element.textContent?.length??0)+1&&parsed.every(value=>Number.isSafeInteger(value)&&value>=0))offsets=parsed;}catch{/* Plain fragments use consecutive source offsets. */}
   return [{element,start,end,offsets:offsets??Array.from({length:(element.textContent?.length??0)+1},(_,index)=>Math.min(end,start+index)),atomic:false}];
@@ -71,8 +71,10 @@ export function formattedPointAtOffset(root:HTMLElement,source:string,offset:num
  const target=Math.max(0,Math.min(source.length,offset)),all=units(root).filter(unit=>!unit.element.hasAttribute('data-editor-caret-anchor'));let closest:Unit|undefined,index=0,distance=Infinity;
  for(const unit of all){
   if(unit.atomic){if(target>=unit.start&&target<=unit.end)return childBoundary(unit.element,target===unit.end || target>unit.start&&bias>0);continue;}
-  for(let i=0;i<unit.offsets.length;i++){const d=Math.abs(unit.offsets[i]!-target);if(d<distance || d===distance&&bias>0){distance=d;closest=unit;index=i;}if(!d)return unit.element.textContent?.length?textPoint(unit.element,i):emptyCaretAnchor(root,source,target,all,unit);}
+  for(let i=0;i<unit.offsets.length;i++){const d=Math.abs(unit.offsets[i]!-target);if(d<distance || d===distance&&bias>0){distance=d;closest=unit;index=i;}}
  }
+ // Shared visual-line offsets have two valid DOM points. Keep the requested affinity.
+ if(closest&&distance===0)return closest.element.textContent?.length?textPoint(closest.element,index):emptyCaretAnchor(root,source,target,all,closest);
  // A source prefix can have no glyphs yet (for example '# ' or '- [ ] ').
  if(!closest || target>Math.max(0,...all.map(unit=>unit.end)) && /\n(?:\s|[#>*+\-\d.[\]xX])*$/u.test(source.slice(0,target)) || !all.length){
   return emptyCaretAnchor(root,source,target,all);
@@ -96,7 +98,11 @@ export function formattedDOMRange(root:HTMLElement,fallback:FormattedRange):Form
 export function setFormattedDOMRange(root:HTMLElement,source:string,range:FormattedRange):FormattedSnapshot{
  // Both endpoints may be empty source lines. A shared mutable anchor would collapse that range to its last endpoint.
  for(const anchor of root.querySelectorAll<HTMLElement>('[data-editor-caret-anchor]'))if(Number(anchor.dataset.sourceStart)!==range.start&&Number(anchor.dataset.sourceStart)!==range.end)anchor.remove();
- const first=formattedPointAtOffset(root,source,range.start,1),last=range.start===range.end?first:formattedPointAtOffset(root,source,range.end,-1),selection=root.ownerDocument.getSelection();if(selection?.setBaseAndExtent){if(range.backward)selection.setBaseAndExtent(last.node,last.offset,first.node,first.offset);else selection.setBaseAndExtent(first.node,first.offset,last.node,last.offset);}else if(selection){const dom=root.ownerDocument.createRange();dom.setStart(first.node,first.offset);dom.setEnd(last.node,last.offset);selection.removeAllRanges();selection.addRange(dom);}return formattedSnapshot(root);
+ const first=formattedPointAtOffset(root,source,range.start,1),last=range.start===range.end?first:formattedPointAtOffset(root,source,range.end,-1),selection=root.ownerDocument.getSelection();
+ if(selection&&range.start===range.end){
+  // Reinstall the native caret after a DOM change, including a line's text offset zero.
+  const dom=root.ownerDocument.createRange();dom.setStart(first.node,first.offset);dom.collapse(true);selection.removeAllRanges();selection.addRange(dom);
+ }else if(selection?.setBaseAndExtent){if(range.backward)selection.setBaseAndExtent(last.node,last.offset,first.node,first.offset);else selection.setBaseAndExtent(first.node,first.offset,last.node,last.offset);}else if(selection){const dom=root.ownerDocument.createRange();dom.setStart(first.node,first.offset);dom.setEnd(last.node,last.offset);selection.removeAllRanges();selection.addRange(dom);}return formattedSnapshot(root);
 }
 export function formattedCaretRect(root:HTMLElement,source:string,offset:number):DOMRect|null{
  const point=formattedPointAtOffset(root,source,offset),range=root.ownerDocument.createRange();try{range.setStart(point.node,point.offset);range.collapse(true);const rect=range.getBoundingClientRect?.();if(rect&&rect.height>0)return rect;const element=point.node.nodeType===1?point.node as Element:point.node.parentElement!,box=element.getBoundingClientRect(),Rect=root.ownerDocument.defaultView!.DOMRect;return new Rect(box.left,box.top,0,box.height||20.8);}catch{return null;}
