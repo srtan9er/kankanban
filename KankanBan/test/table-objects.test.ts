@@ -19,6 +19,46 @@ import {parseCardImages} from '../src/core/image-markdown.ts';
 import {PrototypeNote} from '../src/webview/PrototypeNote.tsx';
 Object.assign(globalThis,{requestAnimationFrame:(fn:(time:number)=>void)=>setTimeout(()=>fn(0),0),cancelAnimationFrame:(id:ReturnType<typeof setTimeout>)=>clearTimeout(id),ResizeObserver:class{observe(){}disconnect(){}},OffscreenCanvas:class{getContext(){return {font:'',measureText:(text:string)=>({width:[...text].length*8})};}}});
 const body='before\n| A | B |\n| --- | --- |\n| C | D |\nafter';
+const removalTable=serializeTable(parseTables(body)[0]!);
+const removalNextTable=serializeTable({...parseTables(body)[0]!,name:'table_1'});
+const removalImage='<image src="../assets/images/'+'a'.repeat(64)+'.png" name="image_0"></image>';
+for(const [kind,removed,remaining] of [['table',removalTable,''],['table before another table',removalTable,removalNextTable],['image',removalImage,'']] as const)test('deleting a selected '+kind+' keeps the page mounted while its save acknowledgement is pending',async()=>{
+ const initial='before\n'+removed+'\n'+remaining+'after',session=openSession('/table-removal',{ops:createMemoryFs().ops}),id=createCard(session,{parentId:null,content:initial}),host=document.createElement('div'),root=createRoot(host),requests:Request[]=[];
+ let acknowledge:(()=>void)|undefined;document.body.append(host);
+ const content=()=>session.state.cards.get(id)!.content;
+ const render=()=>root.render(createElement(Markdown,{text:content(),id,send:async(request:Request)=>{
+  requests.push(request);assert.ok(request.kind==='edit');executeAction(session,request);render();await new Promise<void>(resolve=>{acknowledge=resolve;});
+ }}));
+ try{
+  await act(async()=>render());
+  await act(async()=>host.querySelector<HTMLElement>(kind==='image'?'.image-placement':'[data-table-cell="0:0"]')!.click());
+  await act(async()=>host.querySelector<HTMLButtonElement>('.image-remove')!.click());
+  assert.equal(requests.length,1);assert.equal(content(),'before\n\n'+remaining+'after');
+  assert.ok(host.querySelector('.rich-image-body'),'the body must survive the snapshot that removes its selected object');
+  assert.equal(host.querySelector('.table-layout-tools,.image-edit-controls'),null);
+  assert.equal(host.querySelectorAll('.editable-table').length,remaining?1:0);
+  assert.equal(host.querySelector('.table-cell-editor'),null);
+  await act(async()=>acknowledge!());
+  assert.match(host.textContent!,/before/);assert.match(host.textContent!,/after/);
+ }finally{acknowledge?.();await act(async()=>root.unmount());host.remove();}
+});
+
+test('a shared snapshot removing an object preserves selection by name and clears it when that object disappears',async()=>{
+ const host=document.createElement('div'),root=createRoot(host),requests:Request[]=[];document.body.append(host);
+ const render=(text:string)=>root.render(createElement(Markdown,{text,id:'shared-card',send:async request=>{requests.push(request);}}));
+ try{
+  await act(async()=>render(removalTable+'\n'+removalNextTable));
+  await act(async()=>host.querySelector<HTMLElement>('[data-object-name="table_1"] [data-table-cell="0:0"]')!.click());
+  await act(async()=>render(removalNextTable));
+  assert.equal(host.querySelector('[data-selected="true"]')?.getAttribute('data-object-name'),'table_1');
+  assert.ok(host.querySelector('.image-remove'));
+  await act(async()=>render('before\n'+removalTable+'\nafter'));
+  assert.ok(host.querySelector('.rich-image-body'));assert.ok(host.querySelector('.editable-table'));
+  assert.equal(host.querySelector('.image-edit-controls,.table-layout-tools,.table-cell-editor'),null);
+  assert.equal(requests.length,0);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
 test('a table minus button folds to its accent marker, saves state and expands on click',()=>interactive(async(host,content,requests)=>{
  await act(async()=>host.querySelector<HTMLElement>('[data-table-cell="0:0"]')!.click());
  const collapse=host.querySelector<HTMLButtonElement>('.table-collapse');assert.ok(collapse);assert.ok(collapse.parentElement===host.querySelector('.image-remove')!.parentElement);

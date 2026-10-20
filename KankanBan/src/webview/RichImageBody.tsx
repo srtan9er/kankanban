@@ -144,12 +144,16 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
  const [tableSizes,setTableSizes]=useState<{key:string;heights:Record<number,number>}>({key:'',heights:{}});
  const [hovered,setHovered]=useState<ImageHoverPoint|null>(null);
  const preparedCode=useRef(new Map<string,{key:string;prepared:PreparedTextWithSegments}>());
- const [width,setWidth]=useState(320),[family,setFamily]=useState('Inter,"Segoe UI","Microsoft YaHei",sans-serif'),[selected,setSelected]=useState<number|null>(null),[preview,setPreview]=useState<{index:number;placement:ObjectPlacement}|null>(null),[intrinsic,setIntrinsic]=useState<Record<string,{width:number;height:number}>>({}),[captions,setCaptions]=useState<Record<number,number>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [width,setWidth]=useState(320),[family,setFamily]=useState('Inter,"Segoe UI","Microsoft YaHei",sans-serif'),[selectedName,setSelectedName]=useState<string|null>(null),[preview,setPreview]=useState<{index:number;placement:ObjectPlacement}|null>(null),[intrinsic,setIntrinsic]=useState<Record<string,{width:number;height:number}>>({}),[captions,setCaptions]=useState<Record<number,number>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [textMetrics,setTextMetrics]=useState<TextMetrics|null>(null);
  const [readOnlyExpanded,setReadOnlyExpanded]=useState<Set<string>>(()=>new Set());
  const foldBusy=useRef(false);
  const parsed=useMemo(()=>parseCardImages(text,images),[text,images]);
  const references=useMemo(()=>parsed.map(reference=>reference.table?.collapsed && readOnlyExpanded.has(reference.displayName)?{...reference,table:{...reference.table,collapsed:false}}:reference),[parsed,readOnlyExpanded]);latest.current=text;
+ // A snapshot can remove or reorder objects before the write acknowledgement arrives.
+ // Resolve the current index by identity during render, before any toolbar accesses it.
+ const selectedIndex=selectedName===null?-1:references.findIndex(reference=>reference.displayName===selectedName),selected=selectedIndex<0?null:selectedIndex;
+ const setSelected=(index:number|null)=>setSelectedName(index===null?null:references[index]?.displayName ?? null);
  useEffect(()=>setReadOnlyExpanded(new Set()),[text,id]);
  const names=useMemo(()=>references.map(reference=>reference.displayName),[references]);
  const geometry=references.map((reference,index)=>imageGeometry(preview?.index===index?{...reference,...preview.placement}:reference,width,intrinsic[reference.assetId]));
@@ -188,7 +192,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
   };
   measure();const observer=new ResizeObserver(measure);observer.observe(dock);observer.observe(frame);observer.observe(root);window.addEventListener('scroll',measure,true);window.addEventListener('resize',measure);return()=>{observer.disconnect();window.removeEventListener('scroll',measure,true);window.removeEventListener('resize',measure);};
  });
- useEffect(()=>{setPreview(null);setHovered(null);if(selected!==null && selected>=references.length)setSelected(null);},[text]);
+ useEffect(()=>{setPreview(null);setHovered(null);if(selected===null)setSelectedName(null);},[text]);
  const consumeClick=(press:PointerEvent,onCapture?:()=>void,observeMove=false,releaseButton=press.button)=>{
   clickCleanup.current?.();let moved=false;
   const movement=(event:PointerEvent)=>{if(event.pointerId!==press.pointerId)return;if(Math.max(Math.hypot(event.clientX-press.clientX,event.clientY-press.clientY),Math.hypot(event.screenX-press.screenX,event.screenY-press.screenY))>=6)moved=true;};
@@ -247,7 +251,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
   try{await prepare?.();let before=drag.before,reference=drag.reference,target=drag.flowTarget.offset;
    if(reference.table && latest.current!==before){target=mapMarkdownEditorOffset(before,latest.current,target);before=latest.current;reference=parseCardImages(before,images).find(item=>item.table?.name===reference.table!.name) ?? (()=>{throw new Error(uiText('tables.cellChanged'));})();}
    const moved=moveFlowImage(before,reference,target);if(moved.value===before)return;
-   await send({kind:'edit',id,field:'content',value:moved.value,before});setSelected(parseCardImages(moved.value,images).findIndex(reference=>reference.start===moved.start));
+   await send({kind:'edit',id,field:'content',value:moved.value,before});setSelectedName(reference.displayName);
   }catch(error){setError(String(error));}finally{setBusy(false);}
  };
  const move=(event:PointerEvent,index:number,resize=false,entering=false)=>{
@@ -300,7 +304,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
    await tableHandles.current.get(index)?.flush();await prepare?.();setBusy(true);
    const before=latest.current,reference=parseCardImages(before,images).find(item=>item.table?.name===name);if(!reference?.table)throw new Error(uiText('tables.cellChanged'));
    const value=before.slice(0,reference.start)+serializeTable(reference.table,{collapsed})+before.slice(reference.end);
-   await send({kind:'edit',id,field:'content',before,value});setSelected(collapsed?null:index);
+   await send({kind:'edit',id,field:'content',before,value});setSelectedName(collapsed?null:name);
   }catch(error){setError(String(error));}finally{foldBusy.current=false;setBusy(false);}
  };
  const editingControls=(index:number,corner=false):ReactNode=>{
@@ -319,7 +323,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
   const reference=references[index]!,rect=geometry[index]!,image=fallbackImage(reference,index),isFree=floating(rect.layout),active=selected===index;
   const position=absolute ?? (isFree?{x:rect.x,y:rect.y}:undefined);
   const style={width:rect.width,...(position?{position:'absolute',left:position.x,top:position.y}:{}),zIndex:stack[index],'--image-height':`${rect.height}px`} as CSSProperties;
-  return <div key={`image-${index}`} ref={element=>{if(element)frames.current.set(index,element);else frames.current.delete(index);}} contentEditable={false} className={`image-placement ${inline?'image-placement-inline':''}`} data-image-index={index} data-object-name={reference.displayName} data-object-type={reference.table?'table':'image'} data-source-image-start={reference.start} data-source-image-end={reference.end} data-layout={rect.layout} data-selected={active} data-dragging={gesture.current?.index===index && gesture.current.moved} data-drawing-surface={id && send?'image-layout':undefined} role={id && send?(reference.table?'group':'button'):undefined} tabIndex={id && send?0:undefined} aria-label={id && send?uiText(reference.table?'tables.editLayout':'images.editLayout'):undefined} style={style} onPointerDown={event=>{if(id && send){if(reference.table?.collapsed)return;if(reference.table && (event.target as Element).closest('[data-cell-editing=true]'))return;event.preventDefault();event.stopPropagation();if(event.button===0 && !busy){consumeClick(event.nativeEvent,()=>{const cell=(event.target as Element).closest<HTMLElement>('[data-table-cell]');if(cell && reference.table)tableHandles.current.get(index)?.edit(cell.dataset.tableCell!,event.shiftKey);},!!reference.table);move(event.nativeEvent,index,false,selected!==index);}}}} onClick={event=>{event.stopPropagation();if(id && send && !busy)setSelected(index);}} onKeyDown={event=>{if(event.target===event.currentTarget && (event.key==='Enter' || event.key===' ') && id && send){event.preventDefault();event.stopPropagation();setSelected(index);}}}>
+  return <div key={reference.displayName} ref={element=>{if(element)frames.current.set(index,element);else frames.current.delete(index);}} contentEditable={false} className={`image-placement ${inline?'image-placement-inline':''}`} data-image-index={index} data-object-name={reference.displayName} data-object-type={reference.table?'table':'image'} data-source-image-start={reference.start} data-source-image-end={reference.end} data-layout={rect.layout} data-selected={active} data-dragging={gesture.current?.index===index && gesture.current.moved} data-drawing-surface={id && send?'image-layout':undefined} role={id && send?(reference.table?'group':'button'):undefined} tabIndex={id && send?0:undefined} aria-label={id && send?uiText(reference.table?'tables.editLayout':'images.editLayout'):undefined} style={style} onPointerDown={event=>{if(id && send){if(reference.table?.collapsed)return;if(reference.table && (event.target as Element).closest('[data-cell-editing=true]'))return;event.preventDefault();event.stopPropagation();if(event.button===0 && !busy){consumeClick(event.nativeEvent,()=>{const cell=(event.target as Element).closest<HTMLElement>('[data-table-cell]');if(cell && reference.table)tableHandles.current.get(index)?.edit(cell.dataset.tableCell!,event.shiftKey);},!!reference.table);move(event.nativeEvent,index,false,selected!==index);}}}} onClick={event=>{event.stopPropagation();if(id && send && !busy)setSelected(index);}} onKeyDown={event=>{if(event.target===event.currentTarget && (event.key==='Enter' || event.key===' ') && id && send){event.preventDefault();event.stopPropagation();setSelected(index);}}}>
    {reference.table?.collapsed?<button className="table-collapsed-label" disabled={busy} aria-label={uiText('tables.expand',{arg0:reference.table.name})} title={uiText('tables.expand',{arg0:reference.table.name})} onPointerDown={event=>{event.preventDefault();event.stopPropagation();}} onClick={event=>{event.stopPropagation();void toggleTable(index,false);}}>{uiText('images.editorToken',{arg0:reference.table.name})}</button>:reference.table?<TableObject previewData={preview?.index===index?preview.placement.data:undefined} ref={handle=>{if(handle)tableHandles.current.set(index,handle);else tableHandles.current.delete(index);}} table={reference.table} width={rect.width} height={rect.height} index={index} active={active} toolsHost={active?tableDock:null} editable={!!id && !!send} images={images} activate={()=>setSelected(index)} finishEditing={()=>setSelected(null)} preview={size=>setPreview(size?{index,placement:{layout:rect.layout,...size}}:null)} save={(data,expected)=>saveTable(index,data,expected)}/>:<ImageGallery images={[image]} onIntrinsic={size=>setIntrinsic(old=>old[reference.assetId]?.width===size.width && old[reference.assetId]?.height===size.height?old:{...old,[reference.assetId]:size})}/>}
   </div>;
  };
