@@ -131,8 +131,8 @@ test('source formatting shortcuts wrap and toggle selected text using local hist
   await act(async()=>shortcut(editor,'z'));assert.equal(readMarkdownEditor(editor),'before text after');assert.deepEqual(getMarkdownEditorRange(editor),{start:7,end:11,backward:false,inside:true});
  });
 });
-test('empty selection inserts paired formatting with a middle caret and italic toggling preserves bold',async()=>{
- await fixture('word',async editor=>{setMarkdownEditorSelection(editor,2);await act(async()=>shortcut(editor,'b'));assert.equal(readMarkdownEditor(editor),'wo****rd');assert.equal(getMarkdownEditorSelection(editor).offset,4);await act(async()=>shortcut(editor,'z'));assert.equal(readMarkdownEditor(editor),'word');assert.equal(getMarkdownEditorSelection(editor).offset,2);});
+test('empty selection formats the current line with its original middle caret and italic toggling preserves bold',async()=>{
+ await fixture('word',async editor=>{setMarkdownEditorSelection(editor,2);await act(async()=>shortcut(editor,'b'));assert.equal(readMarkdownEditor(editor),'**word**');assert.equal(getMarkdownEditorSelection(editor).offset,4);await act(async()=>shortcut(editor,'z'));assert.equal(readMarkdownEditor(editor),'word');assert.equal(getMarkdownEditorSelection(editor).offset,2);});
  await fixture('**word**',async editor=>{setMarkdownEditorSelection(editor,2,6);await act(async()=>shortcut(editor,'i'));assert.equal(readMarkdownEditor(editor),'***word***');await act(async()=>shortcut(editor,'i'));assert.equal(readMarkdownEditor(editor),'**word**');});
 });
 test('public source insertion uses the selected position and the same naming and undo transaction',()=>fixture('before after',async editor=>{

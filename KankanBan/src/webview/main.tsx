@@ -15,11 +15,14 @@ import { WorkspaceApp } from './WorkspaceApp.tsx';
 import { connectDesktop } from './desktop.ts';
 import { invoke } from '@tauri-apps/api/core';
 import {tutorialAssetInputs} from '../tutorial/assets.ts';
+import {installTabFocusGuard} from './tab-focus-guard.ts';
 import '../themes/fonts.css';
 import './platte.css';
 import './prototype.css';
 import './workspace.css';
 import '../themes/defaults.css';
+
+installTabFocusGuard(document);
 
 // Prevent the webview's native context menu, including on editable controls.
 if(!document.documentElement.dataset.contextMenuDisabled){

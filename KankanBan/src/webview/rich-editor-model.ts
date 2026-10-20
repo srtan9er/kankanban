@@ -3,7 +3,7 @@ import {Schema,Fragment,type Node as RichNode,type NodeSpec,type MarkSpec} from 
 import {MarkdownParser,MarkdownSerializer,defaultMarkdownParser,defaultMarkdownSerializer,schema} from 'prosemirror-markdown';
 import {imageMarkdownTokens} from '../core/image-markdown.ts';
 import {parseTables} from '../core/table-markdown.ts';
-import {inlineText} from '../core/markdown-syntax.ts';
+import {horizontalRule,inlineText,starOnlyLine} from '../core/markdown-syntax.ts';
 
 /** Markdown remains the persisted format. These attributes are editor-only snapshots. */
 const sourceAttrs={sourceRaw:{default:null},sourceFingerprint:{default:null},sourceGap:{default:''},sourceIdentity:{default:null}};
@@ -27,6 +27,16 @@ marks.link={...marks.link!,toDOM(mark){const href=String(mark.attrs.href);return
 export const richBodySchema=new Schema({nodes,marks});
 
 const tokenizer=new MarkdownIt('commonmark',{html:false}).enable('strikethrough');
+tokenizer.block.ruler.at('hr',(state,startLine,_endLine,silent)=>{
+ if(state.sCount[startLine]!-state.blkIndent>=4)return false;
+ const raw=state.src.slice(state.bMarks[startLine]!+state.tShift[startLine]!,state.eMarks[startLine]);if(!horizontalRule(raw))return false;
+ if(silent)return true;const token=state.push('hr','hr',0);token.map=[startLine,startLine+1];token.markup=raw.replace(/\s/g,'');state.line=startLine+1;return true;
+},{alt:['paragraph','reference','blockquote','list']});
+tokenizer.block.ruler.before('list','kkb_star_literal',(state,startLine,_endLine,silent)=>{
+ if(state.sCount[startLine]!-state.blkIndent>=4)return false;
+ const raw=state.src.slice(state.bMarks[startLine]!+state.tShift[startLine]!,state.eMarks[startLine]);if(!starOnlyLine(raw))return false;
+ if(silent)return true;const open=state.push('paragraph_open','p',1);open.map=[startLine,startLine+1];const text=state.push('inline','',0);text.content=raw;text.map=[startLine,startLine+1];text.children=[];state.push('paragraph_close','p',-1);state.line=startLine+1;return true;
+},{alt:['paragraph','reference','blockquote','list']});
 const scriptDepth=Symbol('kkb-script-depth');
 tokenizer.inline.ruler.before('image','kkb_object',(state,silent)=>{
  const remaining=state.src.slice(state.pos);let raw='',kind='unknown',name='';
@@ -136,8 +146,8 @@ function visibleSource(raw:string):VisibleUnit[]{
   const lineEnd=lineStart+line.length;
   if(fence){if(new RegExp('^ {0,3}'+fence[0]+'{'+fence.length+',}\\s*$').test(line))fence=null;else for(let i=0;i<line.length;i++)result.push({text:line[i]!,start:lineStart+i,end:lineStart+i+1});lineStart=lineEnd+1;continue;}
   const delimiter=/^ {0,3}(`{3,}|~{3,})/.exec(line);if(delimiter){fence=delimiter[1]!;lineStart=lineEnd+1;continue;}
-  let prefix=/^(?: {0,3}>\s?)*(?: {0,3}(?:#{1,6}\s+|[-+*]\s+|\d+[.)]\s+))?(?:\[[ xX]\]\s+)?/.exec(line)?.[0].length ?? 0;
-  if(/^ {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/.test(line)){lineStart=lineEnd+1;continue;}
+  let prefix=starOnlyLine(line)?0:/^(?: {0,3}>\s?)*(?: {0,3}(?:#{1,6}\s+|[-+*]\s+|\d+[.)]\s+))?(?:\[[ xX]\]\s+)?/.exec(line)?.[0].length ?? 0;
+  if(horizontalRule(line)){lineStart=lineEnd+1;continue;}
   let cursor=lineStart+prefix;
   while(cursor<lineEnd){
    while(objectIndex<objects.length && objects[objectIndex]!.end<=cursor)objectIndex++;

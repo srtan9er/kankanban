@@ -32,6 +32,13 @@ export function MarkdownEditorSettings({options,send,disabled=false}:{options:Re
       <p>{uiText('markdownEditor.codeFencesHelp')}</p>
       <label className="markdown-editor-check"><input type="checkbox" checked={options.autoCloseCodeFences} onChange={event=>update({autoCloseCodeFences:event.target.checked})}/>{uiText('markdownEditor.autoCloseCodeFences')}</label>
       <label className="markdown-editor-check"><input type="checkbox" checked={options.followCaret} onChange={event=>update({followCaret:event.target.checked})}/>{uiText('markdownEditor.followCaret')}</label>
+      <label className="markdown-editor-option">{uiText('markdownEditor.indentSize')}
+        <select value={options.indentSize} onChange={event=>update({indentSize:Number(event.target.value) as MarkdownEditorOptions['indentSize']})}>
+          {[2,4,8].map(size=><option key={size} value={size}>{uiText('markdownEditor.indentSpaces',{arg0:size})}</option>)}
+        </select>
+      </label>
+      <p>{uiText('markdownEditor.indentHelp')}</p>
+      <label className="markdown-editor-check"><input type="checkbox" checked={options.mergeAdjacentFormatting} onChange={event=>update({mergeAdjacentFormatting:event.target.checked})}/>{uiText('markdownEditor.mergeAdjacentFormatting')}</label>
       <label className="markdown-editor-check"><input type="checkbox" checked={options.formatShortcuts} onChange={event=>update({formatShortcuts:event.target.checked})}/>{uiText('markdownEditor.formatShortcuts')}</label>
       <p>{uiText('markdownEditor.shortcutsHelp')}</p>
       <label className="markdown-editor-check"><input type="checkbox" checked={options.spellcheck} onChange={event=>update({spellcheck:event.target.checked})}/>{uiText('markdownEditor.spellcheck')}</label>

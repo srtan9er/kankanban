@@ -39,7 +39,8 @@ export function inlineText(text:string,start=0,marks:Marks={},depth=0,onMark?:((
  }
  flush();return result;
 }
-export const horizontalRule=(text:string)=>/^ {0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/.test(text);
+export const horizontalRule=(text:string)=>/^ {0,3}(?:(?:-\s*){3,}|(?:_\s*){3,})$/.test(text);
+export const starOnlyLine=(text:string)=>/^ {0,3}(?:\*[ \t]*){3,}\r?$/.test(text);
 export type TableCell={text:string;start:number;end:number};
 /** Pipe separators outside escaped text, code and controlled image tags. */
 export function tableCells(line:string,start=0):TableCell[]|null{

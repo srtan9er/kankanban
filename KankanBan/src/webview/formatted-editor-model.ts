@@ -3,6 +3,8 @@ import {Fragment} from 'prosemirror-model';
 import {parseBodyObjects} from '../core/body-objects.ts';
 import {inlineText,type InlineSourceMark} from '../core/markdown-syntax.ts';
 import {parseRichBody,richBodySchema,richBodySerializer,sourceToVisualPosition} from './rich-editor-model.ts';
+import {hiddenMarkdownBackspace} from './markdown-hidden-backspace.ts';
+import {markdownFencedRanges} from './markdown-syntax-reveal.ts';
 
 export type FormattedRange={start:number;end:number;backward:boolean;inside:boolean};
 export type FormattedPoint={node:Node;offset:number};
@@ -14,7 +16,7 @@ function units(root:HTMLElement):Unit[]{
  const text=[...root.querySelectorAll<HTMLElement>('[data-source-start]')].filter(element=>!excluded(element,root) && ![...element.querySelectorAll('[data-source-start]')].some(child=>!child.hasAttribute('data-editor-caret-anchor')&&!excluded(child,root))).flatMap(element=>{
   const start=Number(element.dataset.sourceStart),end=Number(element.dataset.sourceEnd ?? start);if(!Number.isSafeInteger(start)||start<0||!Number.isSafeInteger(end))return [];
   let offsets:number[]|undefined;try{const parsed:unknown=JSON.parse(element.dataset.sourceMap ?? 'null');if(Array.isArray(parsed)&&parsed.length===(element.textContent?.length??0)+1&&parsed.every(value=>Number.isSafeInteger(value)&&value>=0))offsets=parsed;}catch{/* Plain fragments use consecutive source offsets. */}
-  return [{element,start,end,offsets:offsets??Array.from({length:(element.textContent?.length??0)+1},(_,index)=>Math.min(end,start+index)),atomic:false}];
+  return [{element,start,end,offsets:offsets??Array.from({length:(element.textContent?.length??0)+1},(_,index)=>Math.min(end,start+index)),atomic:element.dataset.sourceAtomic==='true'}];
  });
  const atoms=[...root.querySelectorAll<HTMLElement>('.image-placement[data-source-image-start]')].filter(element=>!element.parentElement?.closest('.image-placement')).map(element=>({element,start:Number(element.dataset.sourceImageStart),end:Number(element.dataset.sourceImageEnd),offsets:[],atomic:true}));
  return [...text,...atoms].sort((a,b)=>a.start-b.start||Number(a.atomic)-Number(b.atomic));
@@ -93,6 +95,7 @@ export const sameFormattedSnapshot=(a:FormattedSnapshot,b:FormattedSnapshot)=>a.
 export function formattedDOMRange(root:HTMLElement,fallback:FormattedRange):FormattedRange{
  const selection=root.ownerDocument.getSelection();if(!selection?.rangeCount||!selection.anchorNode||!selection.focusNode||!root.contains(selection.anchorNode)||!root.contains(selection.focusNode))return {...fallback,inside:false};
  const dom=selection.getRangeAt(0),start=formattedOffsetAtPoint(root,dom.startContainer,dom.startOffset,1),end=formattedOffsetAtPoint(root,dom.endContainer,dom.endOffset,-1);if(start===null||end===null)return {...fallback,inside:false};
+ if(dom.collapsed)return {start,end:start,backward:false,inside:true};
  return {start:Math.min(start,end),end:Math.max(start,end),backward:!selection.isCollapsed&&dom.startContainer===selection.focusNode&&dom.startOffset===selection.focusOffset,inside:true};
 }
 export function setFormattedDOMRange(root:HTMLElement,source:string,range:FormattedRange):FormattedSnapshot{
@@ -109,17 +112,25 @@ export function formattedCaretRect(root:HTMLElement,source:string,offset:number)
 }
 export const formattedRangeIncludesSyntax=(root:HTMLElement,range:FormattedRange):boolean=>units(root).some(unit=>unit.element.closest('[data-markdown-syntax]')&&unit.start<range.end&&unit.end>range.start);
 export function replaceFormattedSource(source:string,range:FormattedRange,inserted:string,cleanup=true):{value:string;range:FormattedRange}{
- let {start,end}=range;for(const object of parseBodyObjects(source))if(start<object.end&&end>object.start || start===end&&start>object.start&&start<object.end){start=Math.min(start,object.start);end=Math.max(end,object.end);}
+ const objects=parseBodyObjects(source);let {start,end}=range;for(const object of objects)if(start<object.end&&end>object.start || start===end&&start>object.start&&start<object.end){start=Math.min(start,object.start);end=Math.max(end,object.end);}
  if(cleanup&&!inserted&&start<end){
-  const wrappers=['***','**','~~','*','^','_','`'];let changed=true;
-  while(changed){changed=false;for(const delimiter of wrappers){const from=start-delimiter.length;if(from<0||source.slice(from,start)!==delimiter||source.slice(end,end+delimiter.length)!==delimiter)continue;let escapes=0;for(let i=from-1;i>=0&&source[i]==='\\';i--)escapes++;if(escapes%2)continue;start=from;end+=delimiter.length;changed=true;break;}}
+  const wrappers=['***','**','~~','*','^','_','`'];let changed=true,marks:InlineSourceMark[]|undefined;
+  while(changed){changed=false;for(const delimiter of wrappers){const from=start-delimiter.length;if(from<0||source.slice(from,start)!==delimiter||source.slice(end,end+delimiter.length)!==delimiter)continue;let escapes=0;for(let i=from-1;i>=0&&source[i]==='\\';i--)escapes++;if(escapes%2)continue;
+   // A fenced body is literal even when its individual line resembles inline markup.
+   marks??=markdownFencedRanges(source).some(block=>start>=block.start&&end<=block.end)?[]:sourceLineMarks(source,start,objects);
+   if(!marks.some(mark=>mark.start===from&&mark.contentStart===start&&mark.contentEnd===end&&mark.end===end+delimiter.length))continue;
+   start=from;end+=delimiter.length;changed=true;break;}}
  }
  const value=source.slice(0,start)+inserted+source.slice(end),offset=start+inserted.length;return {value,range:{start:offset,end:offset,backward:false,inside:true}};
 }
 /** Delete visible graphemes/objects while leaving hidden Markdown delimiters intact. */
-export function deleteFormattedSource(root:HTMLElement,source:string,range:FormattedRange,backward:boolean):{value:string;range:FormattedRange}{
+export function deleteFormattedSource(root:HTMLElement,source:string,range:FormattedRange,backward:boolean,unwrapHidden=false):{value:string;range:FormattedRange;hiddenUnwrapped?:boolean}{
  if(range.start!==range.end)return replaceFormattedSource(source,range,'',!formattedRangeIncludesSyntax(root,range));
  const at=range.start,spans:{start:number;end:number}[]=[];
+ if(unwrapHidden&&backward){
+  const from=at===0?0:source.lastIndexOf('\n',at-1)+1,newline=source.indexOf('\n',at),end=newline<0?source.length:newline;
+  if(!formattedRangeIncludesSyntax(root,{...range,start:from,end})){const result=hiddenMarkdownBackspace(source,at);if(result)return {value:result.value,range:{...range,start:result.offset,end:result.offset},hiddenUnwrapped:true};}
+ }
  if(backward&&source[at-1]==='\n'){const start=source[at-2]==='\r'?at-2:at-1;return replaceFormattedSource(source,{...range,start},'');}
  if(!backward&&(source[at]==='\n'||source[at]==='\r'&&source[at+1]==='\n'))return replaceFormattedSource(source,{...range,end:at+(source[at]==='\r'?2:1)},'');
  for(const unit of units(root)){
@@ -181,8 +192,8 @@ function mapSourceEditPosition(offset:number,edits:SourceEdit[],bias:number):num
  return offset+delta;
 }
 /** Delimiter-only source transactions: unrelated spelling, whitespace and CRLF survive verbatim. */
-export function formatSourceMark(source:string,range:FormattedRange,mark:string):{value:string;range:FormattedRange}{
- const delimiter=sourceMarkDelimiters[mark];if(!delimiter)return {value:source,range};
+export function formatSourceMark(source:string,range:FormattedRange,mark:string,mapOffset?:number):{value:string;range:FormattedRange;mappedOffset?:number}{
+ const delimiter=sourceMarkDelimiters[mark];if(!delimiter)return {value:source,range,...(mapOffset===undefined?{}:{mappedOffset:mapOffset})};
  const start=Math.max(0,Math.min(source.length,range.start)),end=Math.max(start,Math.min(source.length,range.end)),objects=parseBodyObjects(source);
  if(start===end){
   if(objects.some(object=>start>object.start&&start<object.end))return {value:source,range};
@@ -208,7 +219,7 @@ export function formatSourceMark(source:string,range:FormattedRange,mark:string)
   at=lineEnd+1;
  }
  edits.sort((a,b)=>a.from-b.from||a.to-b.to);let value=source;for(const edit of edits.slice().reverse())value=value.slice(0,edit.from)+edit.insert+value.slice(edit.to);
- return {value,range:{...range,start:mapSourceEditPosition(start,edits,1),end:mapSourceEditPosition(end,edits,-1)}};
+ return {value,range:{...range,start:mapSourceEditPosition(start,edits,1),end:mapSourceEditPosition(end,edits,-1)},...(mapOffset===undefined?{}:{mappedOffset:mapSourceEditPosition(mapOffset,edits,mapOffset===end?-1:1)})};
 }
 
 /** Visible text only: revealed syntax and floating-object controls never enter a plain-text copy. */

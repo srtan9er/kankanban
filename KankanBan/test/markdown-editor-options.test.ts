@@ -34,7 +34,7 @@ test('malformed persisted options are normalized field by field',()=>{
 });
 
 test('code fence and caret preferences default on, validate booleans and persist disabled choices',async()=>{
-  for(const field of ['revealCodeFences','autoCloseCodeFences','followCaret'] as const){
+  for(const field of ['revealCodeFences','autoCloseCodeFences','followCaret','mergeAdjacentFormatting'] as const){
     assert.equal(markdownEditorOptions(undefined)[field],true);
     assert.equal(markdownEditorOptions({[field]:'false'})[field],true);
     assert.equal(markdownEditorOptions({[field]:false})[field],false);
@@ -44,4 +44,14 @@ test('code fence and caret preferences default on, validate booleans and persist
   const options={revealCodeFences:false,autoCloseCodeFences:false,followCaret:false};
   await c.execute({kind:'markdown-editor-options',options});
   assert.deepEqual(readViewState('/fences',disk.ops).markdownEditor,{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,...options});
+});
+
+test('indent width defaults to four and only accepts supported numeric widths',async()=>{
+  assert.equal(markdownEditorOptions(undefined).indentSize,4);
+  for(const width of [2,4,8])assert.equal(markdownEditorOptions({indentSize:width}).indentSize,width);
+  for(const width of [0,-1,3,16,'2',null])assert.equal(markdownEditorOptions({indentSize:width}).indentSize,4);
+  const disk=createMemoryFs(),buffer=createBufferedFs();
+  const c=new WorkspaceController(openSession('/indent',{ops:buffer.ops}),emptyViewState(),buffer,toAsync(disk.ops));
+  await c.execute({kind:'markdown-editor-options',options:{indentSize:2}});
+  assert.equal(readViewState('/indent',disk.ops).markdownEditor?.indentSize,2);
 });

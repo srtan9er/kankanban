@@ -5,8 +5,12 @@ import {getMarkdownEditorAtoms,getMarkdownEditorRange,getMarkdownEditorSelection
 import './markdown-editor.css';
 import {nameInsertedImages} from '../core/image-identity.ts';
 import {useMarkdownEditorOptions} from './MarkdownEditorPreferences.ts';
-import {formatSourceMark} from './formatted-editor-model.ts';
+import {formatShortcutMark} from './markdown-format-shortcut.ts';
 import {autoCloseCodeFence} from './markdown-code-fence.ts';
+import {indentFencedCode} from './markdown-code-indentation.ts';
+import {wasTabFocusGuarded} from './tab-focus-guard.ts';
+import {toggleMarkdownHeading} from './markdown-heading.ts';
+import {normalizeAdjacentMarkdown} from '../core/markdown-adjacent-formatting.ts';
 import {createEditorCaretFollower,type EditorCaretFollower} from './editor-caret-visibility.ts';
 import {sourceEditorCaretRect} from './body-edit-position.ts';
 export {getMarkdownEditorSelection,readMarkdownEditor} from './markdown-editor-model.ts';
@@ -51,6 +55,7 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
   }else current.selection={...selection};beforeRecorded.current=false;
  };
  const emit=(next:string)=>{emitted.current=next;onChange(next);caretFollower.current?.request();};
+ const canonical=(before:string,after:string,range:MarkdownEditorRange)=>!composing.current&&options.mergeAdjacentFormatting?normalizeAdjacentMarkdown(before,after,range):{value:after,range};
  const restore=(redo:boolean)=>{
   const element=host.current;if(!element || locked || composing.current)return;const state=history.current,index=state.index+(redo?1:-1);if(index<0 || index>=state.entries.length)return;
   state.entries[state.index]!.selection=getMarkdownEditorRange(element);state.index=index;const entry=state.entries[index]!;renderMarkdownEditor(element,entry.value);setMarkdownEditorSelection(element,entry.selection.start,entry.selection.end,entry.selection.backward);beforeRecorded.current=false;emit(entry.value);
@@ -63,8 +68,8 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
  },[locked]);
  const publish=()=>{
   if(locked)return;
-  const element=host.current!;const next=readMarkdownEditor(element),selection=getMarkdownEditorRange(element);
-  if(!composing.current && markdownEditorNeedsRender(element,next)){renderMarkdownEditor(element,next);if(selection.inside)setMarkdownEditorSelection(element,selection.start,selection.end,selection.backward);}
+  const element=host.current!,raw=readMarkdownEditor(element),result=canonical(history.current.entries[history.current.index]!.value,raw,getMarkdownEditorRange(element)),next=result.value,selection=result.range;
+  if(!composing.current && (next!==raw||markdownEditorNeedsRender(element,next))){renderMarkdownEditor(element,next);if(selection.inside)setMarkdownEditorSelection(element,selection.start,selection.end,selection.backward);}
   if(!composing.current)record(next,selection);element.dataset.empty=next.length===0?'true':'false';emit(next);
  };
  const replaceSelection=(replacement:string,previousSelection?:MarkdownEditorRange,afterSelection?:MarkdownEditorRange)=>{
@@ -72,13 +77,13 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
   const surrounding=source.slice(0,selection.start)+source.slice(selection.end);
   if(replacement.includes('<image'))replacement=nameInsertedImages(replacement,surrounding);
   if(replacement.includes('<table') || replacement.includes('|'))replacement=nameInsertedTables(replacement,surrounding);
-  const next=source.slice(0,selection.start)+replacement+source.slice(selection.end);
-  captureBefore(source,previousSelection ?? selection);renderMarkdownEditor(element,next);if(afterSelection)setMarkdownEditorSelection(element,afterSelection.start,afterSelection.end,afterSelection.backward);else setMarkdownEditorSelection(element,selection.start+replacement.length);record(next,getMarkdownEditorRange(element));element.dataset.empty=next.length===0?'true':'false';emit(next);
+  const raw=source.slice(0,selection.start)+replacement+source.slice(selection.end),at=selection.start+replacement.length,result=canonical(source,raw,afterSelection??{start:at,end:at,backward:false,inside:true}),next=result.value;
+  captureBefore(source,previousSelection ?? selection);renderMarkdownEditor(element,next);setMarkdownEditorSelection(element,result.range.start,result.range.end,result.range.backward);record(next,getMarkdownEditorRange(element));element.dataset.empty=next.length===0?'true':'false';emit(next);
  };
  nativeFenceInput.current=data=>{
   const element=host.current;if(!element||locked||!options.autoCloseCodeFences)return false;const source=readMarkdownEditor(element),selection=getMarkdownEditorRange(element);if(!selection.inside)return false;
   const completion=autoCloseCodeFence(source,selection.start,selection.end,data);if(!completion)return false;
-  captureBefore(source,selection);renderMarkdownEditor(element,completion.value);setMarkdownEditorSelection(element,completion.offset);record(completion.value,getMarkdownEditorRange(element));element.dataset.empty='false';emit(completion.value);return true;
+  const result=canonical(source,completion.value,{start:completion.offset,end:completion.offset,backward:false,inside:true});captureBefore(source,selection);renderMarkdownEditor(element,result.value);setMarkdownEditorSelection(element,result.range.start,result.range.end,result.range.backward);record(result.value,getMarkdownEditorRange(element));element.dataset.empty='false';emit(result.value);return true;
  };
  useLayoutEffect(()=>{
   const element=host.current;if(!element)return;
@@ -87,7 +92,15 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
  });
  const toggleMark=(mark:string)=>{
   const element=host.current!,source=readMarkdownEditor(element),range=getMarkdownEditorRange(element);if(!range.inside)return;
-  const result=formatSourceMark(source,range,mark);if(result.value===source){setMarkdownEditorSelection(element,result.range.start,result.range.end,result.range.backward);return;}
+  const formatted=formatShortcutMark(source,range,mark);if(formatted.value===source){setMarkdownEditorSelection(element,formatted.range.start,formatted.range.end,formatted.range.backward);return;}const result=canonical(source,formatted.value,formatted.range);
+  captureBefore(source,range);renderMarkdownEditor(element,result.value);setMarkdownEditorSelection(element,result.range.start,result.range.end,result.range.backward);record(result.value,getMarkdownEditorRange(element));element.dataset.empty=result.value.length===0?'true':'false';emit(result.value);
+ };
+ const indentCode=(outdent:boolean)=>{
+  const element=host.current!,source=readMarkdownEditor(element),range=getMarkdownEditorRange(element),indented=indentFencedCode(source,range,options.indentSize,outdent);if(indented.value===source)return;const result=canonical(source,indented.value,indented.range);
+  captureBefore(source,range);renderMarkdownEditor(element,result.value);setMarkdownEditorSelection(element,result.range.start,result.range.end,result.range.backward);record(result.value,getMarkdownEditorRange(element));element.dataset.empty=result.value.length===0?'true':'false';emit(result.value);
+ };
+ const heading=(level:1|2|3)=>{
+  const element=host.current!,source=readMarkdownEditor(element),range=getMarkdownEditorRange(element),heading=toggleMarkdownHeading(source,range,level);if(heading.value===source)return;const result=canonical(source,heading.value,heading.range);
   captureBefore(source,range);renderMarkdownEditor(element,result.value);setMarkdownEditorSelection(element,result.range.start,result.range.end,result.range.backward);record(result.value,getMarkdownEditorRange(element));element.dataset.empty=result.value.length===0?'true':'false';emit(result.value);
  };
  const paste=(event:ClipboardEvent<HTMLDivElement>)=>{if(disabled){event.preventDefault();return;}onPaste?.(event);if(event.defaultPrevented)return;event.preventDefault();if(!readOnly)replaceSelection(event.clipboardData.getData(clipboardType)||event.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n'));};
@@ -100,9 +113,11 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
   onPointerDown?.(event);if(disabled || event.defaultPrevented)return;const element=event.target as Element,atom=element.closest<HTMLElement>('[data-markdown-token]');if(!atom || !host.current?.contains(atom))return;
   event.preventDefault();host.current.focus();const range=document.createRange();range.selectNode(atom);const selection=document.getSelection();selection?.removeAllRanges();selection?.addRange(range);
  }} onInput={publish} onCompositionStart={()=>{if(host.current)captureBefore(readMarkdownEditor(host.current),getMarkdownEditorRange(host.current));composing.current=true;}} onCompositionEnd={()=>{composing.current=false;publish();}} onKeyDown={event=>{
-  onKeyDown?.(event);if(event.defaultPrevented || composing.current || event.nativeEvent.isComposing)return;
+  onKeyDown?.(event);if(event.defaultPrevented&&!(event.key==='Tab'&&wasTabFocusGuarded(event.nativeEvent)) || composing.current || event.nativeEvent.isComposing)return;
   if((event.ctrlKey || event.metaKey) && ['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopPropagation();if(!locked)restore(event.key.toLowerCase()==='y' || event.shiftKey);return;}
   if(locked)return;
+  if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&['1','2','3'].includes(event.key)){event.preventDefault();event.stopPropagation();if(options.formatShortcuts)heading(Number(event.key) as 1|2|3);return;}
+  if(event.key==='Tab'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();event.stopPropagation();indentCode(event.shiftKey);return;}
   if(editable && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='t' && !event.altKey && !event.shiftKey){event.preventDefault();event.stopPropagation();replaceSelection(emptyTableMarkup(readMarkdownEditor(host.current!)));return;}
   if(event.key==='Enter' && !event.ctrlKey && !event.metaKey){event.preventDefault();replaceSelection('\n');return;}
   if((event.ctrlKey || event.metaKey) && !event.altKey){

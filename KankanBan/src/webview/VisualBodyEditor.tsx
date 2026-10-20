@@ -3,10 +3,15 @@ import {Markdown} from './Markdown.tsx';
 import {emptyTableMarkup,nameInsertedTables} from '../core/table-markdown.ts';
 import {nameInsertedImages} from '../core/image-identity.ts';
 import {mapMarkdownEditorOffset} from './markdown-editor-model.ts';
-import {formattedDOMRange,formattedSnapshot,sameFormattedSnapshot,setFormattedDOMRange,formattedCaretRect,formattedOffsetAtPoint,formattedExcluded,formattedRangeIncludesSyntax,removeFormattedAnchors,replaceFormattedSource,deleteFormattedSource,formatSourceMark,selectedFormattedSource,selectedFormattedText,type FormattedRange,type FormattedSnapshot} from './formatted-editor-model.ts';
+import {formattedDOMRange,formattedSnapshot,sameFormattedSnapshot,setFormattedDOMRange,formattedCaretRect,formattedOffsetAtPoint,formattedExcluded,formattedRangeIncludesSyntax,removeFormattedAnchors,replaceFormattedSource,deleteFormattedSource,selectedFormattedSource,selectedFormattedText,type FormattedRange,type FormattedSnapshot} from './formatted-editor-model.ts';
 import {useMarkdownEditorOptions} from './MarkdownEditorPreferences.ts';
 import {markdownSyntaxRevealKey,type MarkdownSyntaxReveal} from './markdown-syntax-reveal.ts';
 import {autoCloseCodeFence} from './markdown-code-fence.ts';
+import {indentFencedCode} from './markdown-code-indentation.ts';
+import {wasTabFocusGuarded} from './tab-focus-guard.ts';
+import {toggleMarkdownHeading} from './markdown-heading.ts';
+import {formatShortcutMark} from './markdown-format-shortcut.ts';
+import {normalizeAdjacentMarkdown} from '../core/markdown-adjacent-formatting.ts';
 import {createEditorCaretFollower,type EditorCaretFollower} from './editor-caret-visibility.ts';
 import type {CardImage} from '../core/types.ts';
 import type {Request} from './controller.ts';
@@ -45,8 +50,10 @@ export const VisualBodyEditor=forwardRef<HTMLDivElement,VisualBodyEditorProps>(f
   presentationKey.current=key;if(host.current&&formattedDOMRange(host.current,current.range).inside)pending.current=true;setSyntaxReveal(next);
  };
  revealSync.current=syncPresentation;
- const publish=(source:string,range:FormattedRange,record=true)=>{
-  const current=adapter.current,element=host.current;if(!current||!element)return;const same=source===current.source;
+ const publish=(source:string,range:FormattedRange,record=true,normalize=true)=>{
+  const current=adapter.current,element=host.current;if(!current||!element)return;
+  if(record&&normalize&&latestOptions.current.mergeAdjacentFormatting&&!composing.current){const normalized=normalizeAdjacentMarkdown(current.source,source,range);source=normalized.value;range=normalized.range;}
+  const same=source===current.source;
   if(record){const state=history.current;state.entries[state.index]!.range=currentRange();if(state.entries[state.index]!.source!==source){state.entries=state.entries.slice(0,state.index+1);state.entries.push({source,range:{...range}});state.index=state.entries.length-1;while(state.entries.length>101||state.entries.length>2&&state.entries.reduce((sum,entry)=>sum+entry.source.length*2,0)>8*1024*1024){state.entries.shift();state.index--;}}}
   removeFormattedAnchors(element);current.source=source;current.range={...range};pending.current=true;setShown(source);syncPresentation();if(same)queueMicrotask(()=>{if(mounted.current&&adapter.current){adapter.current.restore();pending.current=false;}});
   if(source!==latest.current.value){emitted.current=source;version.current++;latest.current.onChange(source);}
@@ -58,10 +65,13 @@ export const VisualBodyEditor=forwardRef<HTMLDivElement,VisualBodyEditorProps>(f
  };
  const insert=(raw:string)=>{const current=adapter.current;if(!current?.editable)return;const range=currentRange(),surrounding=current.source.slice(0,range.start)+current.source.slice(range.end);if(raw.includes('<image'))raw=nameInsertedImages(raw,surrounding);if(raw.includes('<table')||raw.includes('|'))raw=nameInsertedTables(raw,surrounding);replace(raw,range);};
  const restoreHistory=(redo:boolean)=>{if(!adapter.current?.editable||composing.current)return;const state=history.current,index=state.index+(redo?1:-1);if(index<0||index>=state.entries.length)return;state.entries[state.index]!.range=currentRange();state.index=index;const entry=state.entries[index]!;publish(entry.source,entry.range,false);};
- const format=(mark:string)=>{const current=adapter.current;if(!current?.editable)return;const result=formatSourceMark(current.source,currentRange(),mark);if(result.value!==current.source)publish(result.value,result.range);else{current.range=result.range;current.restore();syncPresentation();}};
- const deletion=(back:boolean)=>{const current=adapter.current,element=host.current;if(!current?.editable||!element)return;const result=deleteFormattedSource(element,current.source,currentRange(),back);if(result.value!==current.source)publish(result.value,result.range);};
+ const format=(mark:string)=>{const current=adapter.current;if(!current?.editable)return;const result=formatShortcutMark(current.source,currentRange(),mark);if(result.value!==current.source)publish(result.value,result.range);else{current.range=result.range;current.restore();syncPresentation();}};
+ const heading=(level:1|2|3)=>{const current=adapter.current;if(!current?.editable)return;const result=toggleMarkdownHeading(current.source,currentRange(),level);if(result.value!==current.source)publish(result.value,result.range);};
+ const deletion=(back:boolean)=>{const current=adapter.current,element=host.current;if(!current?.editable||!element)return;const result=deleteFormattedSource(element,current.source,currentRange(),back,latestOptions.current.revealScope==='none');if(result.value!==current.source)publish(result.value,result.range,true,!result.hiddenUnwrapped);};
  const keydown=useRef<(event:KeyboardEvent)=>void>(()=>{});keydown.current=event=>{
-  const element=host.current,current=adapter.current;if(!element||!current?.editable||targetExcluded(event,element)||composing.current||event.isComposing||event.defaultPrevented)return;const modifier=event.ctrlKey||event.metaKey,key=event.key.toLowerCase();
+  const element=host.current,current=adapter.current;if(!element||!current?.editable||targetExcluded(event,element)||composing.current||event.isComposing||event.defaultPrevented&&!(event.key==='Tab'&&wasTabFocusGuarded(event)))return;const modifier=event.ctrlKey||event.metaKey,key=event.key.toLowerCase();
+  if(event.key==='Tab'&&!modifier&&!event.altKey){event.preventDefault();event.stopPropagation();const result=indentFencedCode(current.source,currentRange(),latestOptions.current.indentSize,event.shiftKey);if(result.value!==current.source)publish(result.value,result.range);return;}
+  if(modifier&&!event.altKey&&!event.shiftKey&&['1','2','3'].includes(key)){event.preventDefault();event.stopPropagation();if(latestOptions.current.formatShortcuts)heading(Number(key) as 1|2|3);return;}
   if(modifier&&!event.altKey&&(!event.shiftKey&&['b','i','`'].includes(key)||event.shiftKey&&key==='x'||key==='='||event.shiftKey&&(key==='+'||event.code==='Equal'))){event.preventDefault();event.stopPropagation();if(latestOptions.current.formatShortcuts)format(key==='b'?'strong':key==='i'?'em':key==='x'?'strike':key==='`'?'code':event.shiftKey?'sup':'sub');return;}
   if(modifier&&['z','y'].includes(key)){event.preventDefault();event.stopPropagation();restoreHistory(key==='y'||event.shiftKey);return;}
   if(modifier&&key==='a'){event.preventDefault();setVisualEditorSelection(element,0,current.source.length);return;}

@@ -15,9 +15,9 @@ test('editor settings expose all choices, send partial preferences and reset wit
   try{
     await act(async()=>render());
     assert.equal(host.querySelector('h3')?.textContent,uiText('markdownEditor.title'));
-    assert.equal(host.querySelectorAll('select').length,3);
-    assert.equal(host.querySelectorAll('input[type=checkbox]').length,6);
-    for(const field of ['revealCodeFences','autoCloseCodeFences','followCaret'] as const){
+    assert.equal(host.querySelectorAll('select').length,4);
+    assert.equal(host.querySelectorAll('input[type=checkbox]').length,7);
+    for(const field of ['revealCodeFences','autoCloseCodeFences','followCaret','mergeAdjacentFormatting'] as const){
       const label=[...host.querySelectorAll('label')].find(item=>item.textContent===uiText(`markdownEditor.${field}`));
       const input=label?.querySelector('input');assert.ok(input);assert.equal(input.checked,true);
       await act(async()=>input.click());
@@ -28,6 +28,10 @@ test('editor settings expose all choices, send partial preferences and reset wit
     await act(async()=>{selects[0]!.value='all';selects[0]!.dispatchEvent(new Event('change',{bubbles:true}));});
     assert.deepEqual(requests.at(-1),{kind:'markdown-editor-options',options:{revealScope:'all'}});
     assert.equal((host.querySelector('select') as HTMLSelectElement).value,'all');
+    const indentLabel=[...host.querySelectorAll('label')].find(label=>label.textContent?.startsWith(uiText('markdownEditor.indentSize'))),indent=indentLabel?.querySelector('select');assert.ok(indent);
+    assert.deepEqual([...indent.options].map(option=>option.value),['2','4','8']);assert.equal(indent.value,'4');
+    await act(async()=>{indent.value='2';indent.dispatchEvent(new Event('change',{bubbles:true}));});
+    assert.deepEqual(requests.at(-1),{kind:'markdown-editor-options',options:{indentSize:2}});
     await act(async()=>host.querySelector('button')!.click());
     assert.deepEqual(options,DEFAULT_MARKDOWN_EDITOR_OPTIONS);
     assert.ok(requests.every(request=>request.kind==='markdown-editor-options'));

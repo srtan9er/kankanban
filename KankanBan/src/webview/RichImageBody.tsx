@@ -25,7 +25,7 @@ import {flowImageText,imageTextSlots,type ImageExclusion,type ImageTextLine} fro
 import type {Request} from './controller.ts';
 import {openLink} from './native.ts';
 import {flowCaretFromPoint,moveFlowImage,type FlowCaret} from './flow-image-drag.ts';
-import {horizontalRule,tableCells,tableAlignment,type InlineText} from './markdown-syntax.ts';
+import {horizontalRule,starOnlyLine,tableCells,tableAlignment,type InlineText} from './markdown-syntax.ts';
 import {markdownSyntaxInline,markdownSyntaxRevealed,markdownSyntaxRevealRanges,type MarkdownSyntaxRange,type MarkdownSyntaxReveal} from './markdown-syntax-reveal.ts';
 import './image-layout.css';
 import './flow-image-drag.css';
@@ -99,13 +99,13 @@ function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[],reve
   for(const atom of source.atoms){if(atom.kind==='image' && references[atom.index]?.table){emit();parts.push({atoms:[atom],start:references[atom.index]!.start,end:references[atom.index]!.end});}else pending.push(atom);}emit();return parts;
  });
  rows.splice(0,rows.length,...separated);
- const blocks:Block[]=[],code:CodeLine[]=[];let fenced:{char:string;length:number}|null=null;
+ const blocks:Block[]=[],code:CodeLine[]=[];let fenced:{char:string;length:number;contentStart:number}|null=null;
  const codeBlock=()=>{if(code.length){const parts:Segment[]=[];code.forEach((row,index)=>{if(index){const before=code[index-1]!;parts.push({kind:'text',text:'\n',start:before.end,end:before.end+1});}parts.push({kind:'text',...row});});blocks.push({kind:'paragraph',tag:'pre',segments:parts,codeLines:code.slice(),size:12,lineHeight:20.8});}code.length=0;};
  for(let rowIndex=0;rowIndex<rows.length;rowIndex++){const source=rows[rowIndex]!,row=source.atoms;
   if(row.length===1 && row[0]!.kind==='image' && references[row[0]!.index]?.table){blocks.push({kind:'object',index:row[0]!.index});continue;}
   const raw=row.map(atom=>atom.kind==='text'?atom.text:'').join('');
   const fence=/^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(raw);
-  if(fence){if(!fenced){fenced={char:fence[1]![0]!,length:fence[1]!.length};if(markdownSyntaxRevealed(reveal,source.start))code.push({text:raw,start:source.start,end:source.end,syntaxMarker:true});continue;}if(fence[1]![0]===fenced.char && fence[1]!.length>=fenced.length && !fence[2]!.trim()){if(markdownSyntaxRevealed(reveal,source.start))code.push({text:raw,start:source.start,end:source.end,syntaxMarker:true});codeBlock();fenced=null;continue;}}
+  if(fence){if(!fenced){fenced={char:fence[1]![0]!,length:fence[1]!.length,contentStart:Math.min(text.length,source.end+1)};if(markdownSyntaxRevealed(reveal,source.start))code.push({text:raw,start:source.start,end:source.end,syntaxMarker:true});continue;}if(fence[1]![0]===fenced.char && fence[1]!.length>=fenced.length && !fence[2]!.trim()){if(markdownSyntaxRevealed(reveal,source.start))code.push({text:raw,start:source.start,end:source.end,syntaxMarker:true});if(!code.length)code.push({text:'',start:fenced.contentStart,end:fenced.contentStart});codeBlock();fenced=null;continue;}}
   if(fenced){code.push({text:raw,start:source.start,end:source.end});continue;}
   const tail=row.at(-1);if(tail?.kind==='text'&&tail.text.endsWith('\r'))tail.text=tail.text.slice(0,-1);
   if(!row.some(atom=>atom.kind==='image') && horizontalRule(raw)){if(markdownSyntaxRevealed(reveal,source.start))blocks.push({kind:'paragraph',tag:'p',rule:true,segments:[{kind:'text',text:raw,start:source.start,end:source.end,syntaxMarker:true}],size:13,lineHeight:20.8});else blocks.push({kind:'rule',start:source.start,end:source.end});continue;}
@@ -121,15 +121,16 @@ function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[],reve
   }
   if(!raw.trim() && !row.some(atom=>atom.kind==='image')){if(/[ \t]/.test(raw)){const visible=raw.replace(/\r$/,'');blocks.push({kind:'paragraph',tag:'p',segments:[{kind:'text',text:visible,start:source.start,end:source.start+visible.length}],size:13,lineHeight:20.8});}else blocks.push({kind:'gap',start:source.start,end:source.end});continue;}
   let tag:Paragraph['tag']='p',size=13,lineHeight=20.8,prefix:string|undefined,task:Paragraph['task'];const sourcePrefix:Segment[]=[];
-  const first=row[0]?.kind==='text'?row[0]:undefined,heading=/^(#{1,3}) /.exec(first?.text ?? '');
+  const first=row[0]?.kind==='text'?row[0]:undefined,heading=/^( {0,3})(#{1,3})([ \t]|$)/.exec(first?.text ?? '');
   const trim=(count:number)=>{if(markdownSyntaxRevealed(reveal,first!.start))sourcePrefix.push({kind:'text',text:first!.text.slice(0,count),start:first!.start,end:first!.start+count,syntaxMarker:true});first!.text=first!.text.slice(count);first!.start+=count;};
-  if(heading){tag=heading[1]!.length===1?'h1':heading[1]!.length===2?'h2':'h3';size=tag==='h1'?23:tag==='h2'?19:16;lineHeight=size*1.6;trim(heading[0].length);}
-  else if(first?.text.startsWith('> ')){tag='blockquote';trim(2);}
+  if(heading){tag=heading[2]!.length===1?'h1':heading[2]!.length===2?'h2':'h3';size=tag==='h1'?23:tag==='h2'?19:16;lineHeight=size*1.6;trim(heading[0].length);}
+  else if(first&&/^( {0,3})>([ \t]|$)/.test(first.text)){tag='blockquote';trim(/^( {0,3})>([ \t]|$)/.exec(first.text)![0].length);}
   else if(first && /^[-*] \[[ xX]\] /.test(first.text)){task={offset:first.start+3,checked:first.text[3]?.toLowerCase()==='x'};trim(6);}
-  else if(first && /^[-*] /.test(first.text)){prefix='•';trim(2);}
-  blocks.push({kind:'paragraph',tag,segments:[...sourcePrefix,...segments(row,reveal)],size,lineHeight,...(sourcePrefix.length?{sourcePrefix:true}:{}),...(prefix===undefined?{}:{prefix}),...(task?{task}:{})});
+  else if(first && /^[-*] /.test(first.text)&&!starOnlyLine(raw)){prefix='•';trim(2);}
+  const content=segments(row,reveal);if(tag==='blockquote'&&!content.length)content.push({kind:'text',text:'',start:first!.start,end:first!.start});
+  blocks.push({kind:'paragraph',tag,segments:[...sourcePrefix,...content],size,lineHeight,...(sourcePrefix.length?{sourcePrefix:true}:{}),...(prefix===undefined?{}:{prefix}),...(task?{task}:{})});
  }
- if(fenced){if(text.endsWith('\n')&&markdownSyntaxRevealed(reveal,text.length))code.push({text:'',start:text.length,end:text.length});codeBlock();}
+ if(fenced){if(text.endsWith('\n')&&markdownSyntaxRevealed(reveal,text.length))code.push({text:'',start:text.length,end:text.length});if(!code.length)code.push({text:'',start:fenced.contentStart,end:fenced.contentStart});codeBlock();}
  return blocks;
 }
 function fallbackImage(reference:BodyObject,index:number):CardImage{return reference.image?{...reference.image,name:reference.alt || reference.image.name}:{id:`asset-${index}`,assetId:reference.assetId,name:reference.alt,mime:reference.assetId.endsWith('.jpg')?'image/jpeg':reference.assetId.endsWith('.webp')?'image/webp':reference.assetId.endsWith('.gif')?'image/gif':'image/png',width:1,height:1};}
@@ -383,7 +384,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
   if(block.kind==='object'){const rect=geometry[block.index]!,top=flowHeight;if(wrap)flowHeight+=rect.height+4;return <div key={index} className="table-flow-block" style={wrap?{position:'absolute',left:0,top,width:rect.width,height:rect.height}:{width:rect.width}}>{gallery(block.index)}</div>;}
   if(block.kind==='rule'){
    const start=flowHeight;if(wrap)flowHeight+=20;
-   return <hr className="markdown-rule" key={index} data-source-start={block.start} data-source-end={block.end} style={wrap?{position:'absolute',left:0,top:start+8,width}:undefined}/>;
+   return <hr className="markdown-rule" key={index} contentEditable={false} data-source-atomic="true" data-source-start={block.start} data-source-end={block.end} style={wrap?{position:'absolute',left:0,top:start+8,width}:undefined}/>;
   }
   if(block.kind==='table'){
    // A table owns a full-width band. Keep it below intersecting free pictures.
@@ -399,7 +400,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
    return <table key={index} data-table-block={index} className="markdown-table" style={wrap?{position:'absolute',left:0,top,width,margin:0}:undefined}><thead>{row(block.rows[0]!,0)}</thead><tbody>{block.rows.slice(1).map((cells,r)=>row(cells,r+1))}</tbody></table>;
   }
 
-  if(!wrap){if(block.kind==='gap')return <div className="paragraph-gap" data-source-start={block.start} data-source-end={block.end} key={index}/>;const Tag=block.tag==='p' && references.length?'div':block.tag;return <Tag className={`rich-text-paragraph ${!block.segments.some(segment=>segment.kind==='image')?'rich-text-inset':''} ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{fontFamily:block.metric?.family,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{!block.sourcePrefix && block.task && taskCheck(block.task,block.segments.map(segment=>segment.text).join(''))}{!block.sourcePrefix && block.prefix && <span>{block.prefix} </span>}{(block.tag==='pre'?block.segments:preservedFlowSegments(block.segments,false)).map((s,i)=>renderSegment(s,i,undefined,undefined,block.metric))}</Tag>;}
+  if(!wrap){if(block.kind==='gap')return <div className="paragraph-gap" data-source-start={block.start} data-source-end={block.end} key={index}/>;const Tag=block.tag==='p' && references.length?'div':block.tag;return <Tag className={`rich-text-paragraph ${!block.segments.some(segment=>segment.kind==='image')?'rich-text-inset':''} ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{fontFamily:block.metric?.family,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`,minHeight:block.tag==='blockquote'||block.tag==='pre'?`${block.lineHeight}px`:undefined}}>{!block.sourcePrefix && block.task && taskCheck(block.task,block.segments.map(segment=>segment.text).join(''))}{!block.sourcePrefix && block.prefix && <span>{block.prefix} </span>}{(block.tag==='pre'?block.segments:preservedFlowSegments(block.segments,false)).map((s,i)=>renderSegment(s,i,undefined,undefined,block.metric))}</Tag>;}
   if(block.kind==='gap'){const y=flowHeight;flowHeight+=textMetrics?.gap ?? 10;return <span key={index} data-source-start={block.start} data-source-end={block.end} style={{position:'absolute',left:0,top:y,height:textMetrics?.gap ?? 10,width:1}}/>;}
   flowHeight+=block.metric?.before ?? 0;
   const contentLeft=insetX+(block.metric?.left ?? 0),contentWidth=Math.max(1,textWidth-(block.metric?.left ?? 0)-(block.metric?.right ?? 0)),contentFree=free.map(rect=>({...rect,x:rect.x-contentLeft}));
@@ -415,7 +416,9 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
    const glyph=measureNaturalWidth(prepareWithSegments('\uFFFC',f));return {text:'\uFFFC',font:f,break:'never',extraWidth:geometry[segment.index]!.width+8-glyph};
   });
   const key=JSON.stringify(items);let cached=preparedCache.current.get(index);if(cached?.key!==key){cached={key,prepared:prepareRichInline(items)};preparedCache.current.set(index,cached);}
-  const result=flowImageText(cached.prepared,contentWidth,flowHeight,block.lineHeight,contentFree as ImageExclusion[],textSegments.map(segment=>segment.kind==='image'?geometry[segment.index]!.height+(captions[segment.index] ?? 0):block.lineHeight)),start=flowHeight;flowHeight=result.height+(block.metric?.after ?? 4);
+  const result=flowImageText(cached.prepared,contentWidth,flowHeight,block.lineHeight,contentFree as ImageExclusion[],textSegments.map(segment=>segment.kind==='image'?geometry[segment.index]!.height+(captions[segment.index] ?? 0):block.lineHeight)),start=flowHeight;
+  if(block.tag==='blockquote'&&!result.lines.length){result.lines.push({x:0,y:flowHeight,width:contentWidth,height:block.lineHeight,fragments:[{itemIndex:0,text:'',gapBefore:0,occupiedWidth:0,start:{segmentIndex:0,graphemeIndex:0},end:{segmentIndex:0,graphemeIndex:0}}]});result.height=flowHeight+block.lineHeight;}
+  flowHeight=result.height+(block.metric?.after ?? 4);
   const sourceCursors=new Map<number,number>();
   const Tag=block.tag==='p'?'div':block.tag;
   return <Tag className={`rich-flow-paragraph ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:result.height-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{result.lines.map((line:ImageTextLine,lineIndex)=><span className="rich-flow-line" key={lineIndex} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,i)=>{const segment=textSegments[fragment.itemIndex]!,value=segment.kind!=='image'&&segment.flowWhitespace?segment.text:fragment.text;let map:number[]|undefined;if(segment.kind!=='image' && segment.start!==undefined){const mapped=preformattedSourceMap(segment.text,value,segment.start,sourceCursors.get(fragment.itemIndex) ?? 0);sourceCursors.set(fragment.itemIndex,mapped.next);map=mapped.offsets;}return <span key={i} style={{marginLeft:fragment.gapBefore,...(segment.kind!=='image'&&segment.flowWhitespace?{width:fragment.occupiedWidth}:{})}}>{renderSegment(segment,i,value,map,block.metric)}</span>;})}</span>)}</Tag>;

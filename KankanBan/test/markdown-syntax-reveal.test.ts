@@ -9,6 +9,8 @@ import {emptyTableMarkup} from '../src/core/table-markdown.ts';
 import {formattedOffsetAtPoint,formattedPointAtOffset} from '../src/webview/formatted-editor-model.ts';
 import {clearCache} from '@chenglou/pretext';
 import {markdownSyntaxRevealed,markdownSyntaxRevealKey,markdownSyntaxRevealRanges} from '../src/webview/markdown-syntax-reveal.ts';
+import {horizontalRule} from '../src/core/markdown-syntax.ts';
+import {parseRichBody,serializeRichBody,sourceToVisualPosition,visualPositionToSource} from '../src/webview/rich-editor-model.ts';
 
 const measurements:{text:string;font:string}[]=[];
 Object.assign(globalThis,{ResizeObserver:class{observe(){}disconnect(){}},OffscreenCanvas:class{getContext(){return {font:'',measureText(text:string){measurements.push({text,font:this.font});return {width:text.length*8};}};}}});
@@ -84,7 +86,7 @@ test('CRLF source coordinates and free-wrap fence markers remain exact',async()=
  });
 });
 test('block scope treats a horizontal rule as a separate block without adjoining blank lines',async()=>{
- for(const rule of ['---','***','_ _ _']){
+ for(const rule of ['---','___','_ _ _']){
   const source='**before**\n'+rule+'\n**after**',start=source.indexOf(rule,source.indexOf('\n'));
   const option={...reveal(start,undefined,'block'),selection:false};
   assert.deepEqual(markdownSyntaxRevealRanges(source,option),[{start,end:start+rule.length}]);
@@ -109,14 +111,47 @@ test('free-wrap code maps every preserved space, tab and UTF16 boundary exactly 
   }
  });
 });
-test('editing inside a fenced block reveals both fences under line and none scopes without expanding adjacent prose',async()=>{
+test('editing inside a fenced block reveals both fences under line scope without expanding adjacent prose',async()=>{
  const source='**before**\n\n```ts\n\n  next\n```\n\n**after**',start=source.indexOf('```'),end=source.indexOf('```',start+3)+3;
- for(const scope of ['line','none'] as const){
+ for(const scope of ['line'] as const){
   const option={...reveal(source.indexOf('next'),undefined,scope),revealCodeFences:true};
   assert.deepEqual(markdownSyntaxRevealRanges(source,option),[{start,end}]);
   await fixture(source,option,host=>{assert.equal(host.querySelector('pre')!.textContent,source.slice(start,end));assert.equal(markers(host),'```ts```');});
  }
  assert.deepEqual(markdownSyntaxRevealRanges(source,{...reveal(source.indexOf('next')),revealCodeFences:false}),[{start:source.indexOf('  next'),end:source.indexOf('  next')+6}]);
+});
+test('star-only lines stay literal across both body parsers while dash and underscore rules remain',async()=>{
+ for(const source of ['***','****','* * *']){
+  assert.equal(horizontalRule(source),false);const parsed=parseRichBody(source);assert.equal(parsed.firstChild?.type.name,'paragraph');assert.equal(parsed.textContent,source);assert.equal(serializeRichBody(parsed),source);
+  for(let offset=0;offset<=source.length;offset++)assert.equal(visualPositionToSource(parsed,sourceToVisualPosition(parsed,offset)),offset,'literal stars keep their exact source boundaries');
+  await fixture(source,undefined,host=>{assert.equal(host.querySelector('hr'),null);assert.equal(host.querySelector('.rich-image-flow')!.textContent,source);});
+ }
+ for(const source of ['---','___']){assert.equal(horizontalRule(source),true);assert.equal(parseRichBody(source).firstChild?.type.name,'horizontal_rule');}
+});
+test('none always hides code fences even when full active-code reveal is enabled',async()=>{
+ const source='```ts\nx\n```',option={...reveal(source.indexOf('x'),undefined,'none'),revealCodeFences:true};
+ assert.deepEqual(markdownSyntaxRevealRanges(source,option),[]);await fixture(source,option,host=>{assert.equal(markers(host),'');assert.equal(host.querySelector('pre')!.textContent,'x');});
+});
+test('empty quotes retain one themed line and a mapped content point in native and free layouts',async()=>{
+ const style=document.createElement('style');style.textContent='.rich-image-body blockquote{font-size:18px;line-height:30px}';document.head.append(style);
+ const image='<image src="../assets/images/'+ '9'.repeat(64)+'.png" layout="float" name="image_0" width="40" height="30" x="80" y="160">secret</image>';
+ try{for(const quote of ['>','> '])for(const suffix of ['', '\n'+image])for(const option of [undefined,reveal(quote.length,undefined,'none')])await fixture(quote+suffix,option,host=>{
+  const block=host.querySelector<HTMLElement>('blockquote');assert.ok(block);assert.ok(parseFloat(suffix?block.style.height:block.style.minHeight)>=30);
+  assert.ok(block.querySelector(`[data-source-start="${quote.length}"][data-source-end="${quote.length}"]`));
+ });}finally{style.remove();}
+});
+test('hidden rules expose an atomic source interval and retain the following empty block',async()=>{
+ await fixture('---\n\nAfter',undefined,host=>{
+  const rule=host.querySelector<HTMLElement>('hr')!;assert.equal(rule.textContent,'');assert.equal(rule.dataset.sourceStart,'0');assert.equal(rule.dataset.sourceEnd,'3');assert.equal(rule.dataset.sourceAtomic,'true');
+  assert.ok(host.querySelector('.paragraph-gap[data-source-start="4"][data-source-end="4"]'));assert.ok(host.querySelector('[data-source-start="5"]'));
+ });
+});
+test('hidden empty fences retain one mapped editable code line without showing backticks',async()=>{
+ const image='<image src="../assets/images/'+ '8'.repeat(64)+'.png" layout="float" name="image_0" width="40" height="30" x="80" y="160">secret</image>';
+ for(const body of ['```\n```','```'])for(const prefix of ['',image+'\n'])for(const option of [undefined,{...reveal((prefix+body).length,undefined,'none'),revealCodeFences:true}])await fixture(prefix+body,option,host=>{
+  const pre=host.querySelector<HTMLElement>('pre');assert.ok(pre);assert.equal(pre.textContent,'');assert.ok(parseFloat(prefix?pre.style.height:pre.style.minHeight)>0);
+  const content=prefix.length+(body.includes('\n')?body.indexOf('\n')+1:body.length);assert.ok(pre.querySelector(`[data-source-start="${content}"][data-source-end="${content}"]`));
+ });
 });
 test('a selected or unfinished fenced block expands fully and retains an empty editable line in free flow',async()=>{
  const image='<image src="../assets/images/'+ '1'.repeat(64)+'.png" layout="float" name="image_0" width="40" height="30" x="80" y="160">secret</image>',source='```ts\n\nnext\n```\n'+image;
@@ -179,4 +214,17 @@ test('an unfinished fence ending with Enter retains its final empty source line 
   assert.equal(host.querySelector('pre')!.textContent,source);
   assert.ok(host.querySelector('pre [data-source-start="6"][data-source-end="6"]'),'the first editable code line is mapped inside the code block');
  });
+});
+test('headings accept source-preserving indentation and one required separator without eating extra SPACE',async()=>{
+ for(const indent of ['', ' ', '  ', '   ']){
+  const source=indent+'##  **标题**\r\n';
+  await fixture(source,undefined,host=>{assert.equal(host.querySelector('h2')?.textContent,' 标题');assert.equal(host.querySelector('h2 strong')?.textContent,'标题');});
+  await fixture(source,reveal(0,0,'all'),host=>{
+   assert.equal(host.querySelector('h2')?.textContent,source.slice(0,-2));
+   for(const fragment of host.querySelectorAll<HTMLElement>('h2 [data-source-start]'))assert.equal(fragment.textContent,source.slice(Number(fragment.dataset.sourceStart),Number(fragment.dataset.sourceEnd)));
+  });
+ }
+ await fixture('  #\t Title',undefined,host=>assert.equal(host.querySelector('h1')?.textContent,' Title'));
+ await fixture('   ###',reveal(0,0,'all'),host=>assert.equal(host.querySelector('h3')?.textContent,'   ###'));
+ await fixture('    ## code',undefined,host=>{assert.equal(host.querySelector('h2'),null);assert.equal(host.querySelector('[data-md-kind=p]')?.textContent,'    ## code');});
 });
