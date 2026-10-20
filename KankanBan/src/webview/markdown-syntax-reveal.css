@@ -1,0 +1,3 @@
+.rich-image-body .markdown-syntax-marker { color:var(--muted); white-space:pre-wrap; }
+.rich-image-body .markdown-syntax-marker[data-markdown-syntax="accent"] { color:var(--palette-accent); }
+.rich-image-body .markdown-rule-revealed { border-bottom:1px solid var(--line); }

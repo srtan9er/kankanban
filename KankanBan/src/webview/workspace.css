@@ -470,7 +470,7 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 #root .manager-shell .settings-card { padding:18px; margin-bottom:14px; box-shadow:none; }
 #root .manager-shell .settings-card h3 { font-size:13px; margin:0 0 12px; }
 #root .manager-shell .settings-card p { font-size:12px; line-height:1.7; overflow-wrap:anywhere; }
-#root .manager-shell .settings-card input:not([type=range]),#root .manager-shell .settings-card select { max-width:100%; padding:8px 10px; border:1px solid var(--palette-card-border-tint-60); border-radius:calc(var(--card-radius) * .6); }
+#root .manager-shell .settings-card input:not([type=range]):not([type=checkbox]),#root .manager-shell .settings-card select { max-width:100%; padding:8px 10px; border:1px solid var(--palette-card-border-tint-60); border-radius:calc(var(--card-radius) * .6); }
 #root .manager-shell .window-resize-handle,#root .manager-shell .window-resize-handle * { cursor:nwse-resize!important; }
 
 #root .child-delete svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }

@@ -3,6 +3,7 @@ import {validThemeId} from './themes.ts';
 import {windowAnchor,newExpansionId} from './window-identity.ts';
 import {uiText} from '../i18n/text.ts';
 import {validCanvasBindings,type CanvasDragBindings} from './canvas-drag.ts';
+import {markdownEditorOptions,type MarkdownEditorOptions} from './markdown-editor-options.ts';
 /**
  * `view-state.json` —— ARCHITECTURE.md §8 的文件布局、§2.3 的权威边界、§3.4 的聚焦状态。
  *
@@ -48,6 +49,7 @@ export const DEFAULT_CARD_RADIUS = 10;
 export const MAX_CARD_RADIUS = 40;
 
 export type ViewState = {
+  markdownEditor?:MarkdownEditorOptions;
   extensions?:Record<string,import('../extensions/registry.ts').ExtensionConfig>;
   userSignature?: string;
   tutorialCardId?:string;
@@ -204,6 +206,7 @@ export function isWindowOpen(view: ViewState, windowId: CardId): boolean {
 
 /** 磁盘上的形状 —— 用宽松类型读，因为要容忍**旧版本**的文件。 */
 type StoredViewState = {
+  markdownEditor?:unknown;
   extensions?:ViewState['extensions'];
   userSignature?: string;
   tutorialCardId?:unknown;
@@ -243,6 +246,7 @@ export function readViewState(root: string, ops: FsOps = defaultFsOps()): ViewSt
 
   return {
     version: 2,
+    ...(parsed.markdownEditor===undefined?{}:{markdownEditor:markdownEditorOptions(parsed.markdownEditor)}),
     ...(parsed.extensions && typeof parsed.extensions==='object' && !Array.isArray(parsed.extensions)?{extensions:Object.fromEntries(Object.entries(parsed.extensions).filter(([id,value])=>/^[a-z][a-z0-9-]{0,63}$/.test(id) && value && typeof value.installed==='boolean' && typeof value.enabled==='boolean' && value.config && typeof value.config==='object' && !Array.isArray(value.config)))}:{}),
     ...(typeof parsed.userSignature==='string'?{userSignature:parsed.userSignature}:{}),
     ...(typeof parsed.tutorialCardId==='string'?{tutorialCardId:parsed.tutorialCardId}:{}),

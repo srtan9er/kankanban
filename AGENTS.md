@@ -25,6 +25,8 @@
 
 ## 文案与多语言配置
 
+- [Codex] Markdown 编辑行为的可调选项统一放在“设置 → Markdown 编辑器”分区，提供合理默认值和调整入口；后续同类行为沿用该做法，不逐项要求用户选择固定行为。适用范围仅限本项目的 Markdown 编辑器。来源：用户明确要求“这种都放在设置选项里可以调整就行，以后的都是这样。单独放在设置 - markdown编辑器 分区下”。确认日期：2026-10-20。
+
 - **后续所有新增或修改的程序文案必须接入多语言配置表**，不得在 TypeScript、TSX、Rust、HTML 或 CSS 中直接写入面向用户的文字。
 - 文本表：`KankanBan/src/i18n/zh-CN.json`；接入规范与示例：[程序文本规范](KankanBan/src/i18n/README.md)。开始涉及文案的工作前先阅读该规范。
 - TypeScript／React 使用 `uiText`，Rust 使用 `crate::i18n::text`；动态内容通过参数占位符传入，完整句子在文本表中维护。

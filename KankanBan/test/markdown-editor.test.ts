@@ -6,6 +6,8 @@ import {MarkdownEditor,type MarkdownEditorProps} from '../src/webview/MarkdownEd
 import * as markdownEditorApi from '../src/webview/MarkdownEditor.tsx';
 import {act,createElement,useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {MarkdownEditorPreferences} from '../src/webview/MarkdownEditorPreferences.ts';
+import {DEFAULT_MARKDOWN_EDITOR_OPTIONS} from '../src/core/markdown-editor-options.ts';
 const assetId='a'.repeat(64)+'.png',tag=`<image src="../assets/images/${assetId}" layout="float" width="160" x="40">a caption</image>`;
 test('only valid controlled image tags become atomic editor parts, preserving original source',()=>{
  const value=`before ${tag} after\n![normal](../assets/images/${assetId})\n\`\`\`html\n${tag}\n\`\`\``,parts=markdownEditorParts(value);
@@ -146,3 +148,17 @@ test('source insertion rejects disabled, composing and unmounted editors, and pa
  await fixture('text',async(editor,changes)=>{setMarkdownEditorSelection(editor,0,4);await act(async()=>shortcut(editor,'b'));assert.equal(changes.length,0);assert.equal(readMarkdownEditor(editor),'text');},{onKeyDown:event=>event.preventDefault()});
  assert.equal(markdownEditorApi.insertMarkdownEditorMarkup(document.createElement('div'),'bad'),false);
 });
+
+test('source editor respects local spelling and formatting shortcut options',async()=>{
+ const host=document.createElement('div'),root=createRoot(host),changes:string[]=[];document.body.append(host);
+ try{await act(async()=>root.render(createElement(MarkdownEditorPreferences,{value:{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,formatShortcuts:false,spellcheck:false}},createElement(MarkdownEditor,{value:'word',onChange:value=>changes.push(value)}))));const editor=host.querySelector<HTMLDivElement>('[data-markdown-editor]')!;editor.focus();setMarkdownEditorSelection(editor,0,4);await act(async()=>shortcut(editor,'b'));assert.equal(editor.getAttribute('spellcheck'),'false');assert.equal(readMarkdownEditor(editor),'word');assert.deepEqual(changes,[]);}finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('source paste prioritizes internal Markdown over external plain text and copy also carries raw internal MIME',()=>fixture('before ',async editor=>{
+ setMarkdownEditorSelection(editor,7);await act(async()=>clipboard(editor,'paste',{'text/plain':'bold','application/x-kankanban-markdown':'**bold**'}));assert.equal(readMarkdownEditor(editor),'before **bold**');
+ setMarkdownEditorSelection(editor,7,15);const copied=clipboard(editor,'copy');assert.equal(copied['text/plain'],'**bold**');assert.equal(copied['application/x-kankanban-markdown'],'**bold**');
+}));
+
+test('source superscript shortcut recognizes Windows plus key events',()=>fixture('word',async editor=>{
+ setMarkdownEditorSelection(editor,0,4);await act(async()=>editor.dispatchEvent(new KeyboardEvent('keydown',{key:'+',code:'Equal',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true})));assert.equal(readMarkdownEditor(editor),'^word^');
+}));

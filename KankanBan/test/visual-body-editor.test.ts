@@ -3,12 +3,13 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {act,createElement,createRef} from 'react';
 import {createRoot} from 'react-dom/client';
-import {VisualBodyEditor,getVisualEditorSelection,setVisualEditorSelection,insertVisualEditorMarkup} from '../src/webview/VisualBodyEditor.tsx';
+import {VisualBodyEditor,getVisualEditorSelection,setVisualEditorSelection as setSourceSelection,insertVisualEditorMarkup} from '../src/webview/VisualBodyEditor.tsx';
 import {emptyTableMarkup} from '../src/core/table-markdown.ts';
 Object.assign(globalThis,{ResizeObserver:class{observe(){}disconnect(){}},OffscreenCanvas:class{getContext(){return {font:'',measureText:(text:string)=>({width:text.length*8})};}}});
 const nativeStyle=getComputedStyle,bodyStyle=document.createElement('div').style;bodyStyle.fontSize='13px';bodyStyle.lineHeight='20.8px';bodyStyle.fontFamily='sans-serif';Object.assign(globalThis,{getComputedStyle:(element:Element)=>element.closest('.rich-image-body')?bodyStyle:nativeStyle(element)});
 
 const key=(host:Element,key:string,options:KeyboardEventInit={})=>host.querySelector('[data-visual-editor]')!.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...options}));
+const setVisualEditorSelection=(...args:Parameters<typeof setSourceSelection>)=>act(()=>setSourceSelection(...args));
 test('visual editing displays actual formatting, does not write on open, and keeps source selection',async()=>{
  const host=document.createElement('div'),root=createRoot(host),ref=createRef<HTMLDivElement>();document.body.append(host);let writes=0;
  const source='# Heading\n\n**Hello** *world*';
@@ -55,7 +56,7 @@ test('external updates refresh rendered content without writing back and retain 
  const host=document.createElement('div'),root=createRoot(host),ref=createRef<HTMLDivElement>();document.body.append(host);let writes=0,value='Old';
  const render=()=>root.render(createElement(VisualBodyEditor,{ref,value,onChange:()=>{writes++;}}));
  try{
-  await act(async()=>render());setVisualEditorSelection(ref.current!,2);ref.current!.focus();value='# New external';await act(async()=>render());assert.equal(host.querySelector('h1')?.textContent,'New external');assert.equal(writes,0);assert.ok(getVisualEditorSelection(ref.current!).offset<=value.length);
+  await act(async()=>render());setVisualEditorSelection(ref.current!,2);ref.current!.focus();value='# New external';await act(async()=>render());assert.equal(host.querySelector('h1')?.textContent,'# New external');assert.equal(host.querySelector('h1 [data-markdown-syntax]')?.textContent,'# ');assert.equal(writes,0);assert.ok(getVisualEditorSelection(ref.current!).offset<=value.length);
  }finally{await act(async()=>root.unmount());host.remove();}
 });
 test('internal copy and paste keeps selected rich marks instead of copying a broken delimiter fragment',async()=>{

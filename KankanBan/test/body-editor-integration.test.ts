@@ -21,7 +21,7 @@ test('body opens as formatted editing and source toggles preserve unchanged Mark
  const render=()=>root.render(createElement(PrototypeNote,{card:session.state.cards.get(id)!,add:()=>{},children:null,breadcrumb:null,send:async request=>{if(request.kind==='edit'){writes++;executeAction(session,request);render();}return {};}}));
  try{
   await act(async()=>render());await act(async()=>host.querySelector('.preview')!.dispatchEvent(new MouseEvent('click',{bubbles:true})));
-  const visual=host.querySelector('[data-visual-editor]');assert.ok(visual,'default body editing should be visual');assert.equal(visual.querySelector('h1')?.textContent,'Heading');assert.equal(visual.querySelector('strong')?.textContent,'bold');
+  const visual=host.querySelector('[data-visual-editor]');assert.ok(visual,'default body editing should be visual');assert.equal(visual.querySelector('h1')?.textContent,'# Heading');assert.equal(visual.querySelector('[data-markdown-syntax]')?.textContent,'# ');assert.equal(visual.querySelector('strong')?.textContent,'bold');
   const sourceButton=()=>document.querySelector<HTMLButtonElement>('[aria-label="切换到 Markdown 源码"]');assert.ok(sourceButton());
   await act(async()=>sourceButton()!.click());assert.ok(host.querySelector('[data-markdown-editor]:not([data-visual-editor])'));
   const preview=host.querySelector('.preview');assert.ok(preview,'both editor modes reuse the same scroll viewport');

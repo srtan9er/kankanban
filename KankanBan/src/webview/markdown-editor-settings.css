@@ -1,0 +1,8 @@
+.markdown-editor-settings fieldset{padding:0;margin:0;border:0;min-width:0;display:grid;gap:12px}
+.markdown-editor-settings .markdown-editor-option{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.markdown-editor-settings .markdown-editor-option select{max-width:100%;min-width:160px;background:var(--surface);color:var(--text);border:1px solid var(--line);padding:6px 10px;border-radius:var(--card-radius)}
+.markdown-editor-settings .markdown-editor-check{display:flex;align-items:center;gap:10px}
+.markdown-editor-settings .markdown-editor-check input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.markdown-editor-settings fieldset p{margin:0;color:var(--muted);line-height:1.6}
+.markdown-editor-settings fieldset>button{justify-self:start;padding:7px 12px;border:1px solid var(--line);border-radius:var(--card-radius)}
+.markdown-editor-settings fieldset>button:hover{background:var(--hover)}

@@ -10,6 +10,7 @@ import {validThemeId} from '../core/themes.ts';
 import {isInSubtree} from '../core/indexes.ts';
 import {uiText} from '../i18n/text.ts';
 import {validCanvasBindings,type CanvasDragBindings} from '../core/canvas-drag.ts';
+import {markdownEditorOptions,type MarkdownEditorOptions} from '../core/markdown-editor-options.ts';
 import {rendererOf} from '../core/renderer.ts';
 import {savedChildArea,regionLayout,updatedLayoutSizes,type RegionSize} from '../core/layout-sizes.ts';
 import type { Session } from '../core/workspace.ts';
@@ -26,6 +27,7 @@ import type { BufferedFs } from '../platform/buffered-fs-ops.ts';
 import type { AsyncFsOps } from '../platform/async-fs-ops.ts';
 
 export type Request = {kind:'theme';theme:string} | {kind:"extension-control";id:string;method:"install"|"enable"|"disable"|"uninstall"|"configure";config?:Record<string,unknown>} | {kind:"extension-invoke";id:string;method:string;args:Record<string,unknown>} | {kind:"extension-job";jobId:number} | {kind:"extension-result";id:string;method:string;jobId:number;actor:Actor;result:unknown} | Action | {kind:'images-import';id:string;inputs:ImageImportInput[];offset?:number;beforeContent?:string} | {kind:'share-export';id:string} | {kind:'share-import';parent:string|null} | {kind:'window-state';windowLabel:string;changes:Record<string,unknown>} | {kind:'workspace';path:string|null} | {kind:'mcp';tool:string;args:Record<string,unknown>;context?:McpContext|undefined} | {kind:'signature';name:string} | {kind:'tutorial'} | {kind:'skin';skin:SkinId} | {kind:'interaction';canvasDragBindings:CanvasDragBindings} | { kind: 'appearance'; cardRadius: number } | { kind: 'window'; id: string; open: boolean } | { kind: 'close-all' } | { kind: 'float'; id: string }
+  | {kind:'markdown-editor-options';options:Partial<MarkdownEditorOptions>}
   | { kind: 'view'; id: string; cardId?:string; layout?:import('../core/types.ts').Layout; focus?: string; contentHeight?: number; childArea?: { width: number; height: number } };
 export type Snapshot = { cards: [string, Session['state']['cards'] extends Map<string, infer V> ? V : never][];
   children: [string, Session['state']['children'] extends Map<string, infer V> ? V : never][];
@@ -197,6 +199,8 @@ export class WorkspaceController {
         const opened=freshWindow(this.view,id);
         this.view={...opened.view,tutorialCardId:id,tutorialEdition:TUTORIAL_EDITION,windows:{...opened.view.windows,[opened.windowId]:{...windowViewFor(opened.view,opened.windowId),childArea:{width:260,height:160}}}};
         result={createdId:id,createdWindowId:opened.windowId};
+      } else if(request.kind==='markdown-editor-options') {
+        this.view={...this.view,markdownEditor:markdownEditorOptions({...markdownEditorOptions(this.view.markdownEditor),...request.options})};
       } else if(request.kind==='theme') {
         if(!validThemeId(request.theme))throw new Error(uiText('themes.invalid'));
         this.view={...this.view,theme:request.theme};

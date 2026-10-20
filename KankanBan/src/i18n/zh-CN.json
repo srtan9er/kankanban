@@ -1354,5 +1354,29 @@
     "focusLost": "目标窗口失去焦点或不属于测试进程，已停止输入。",
     "missingBinary": "请指定存在的 Windows 安装版程序路径。",
     "cancelled": "用户已中止桌面测试。"
+  },
+  "markdownEditor": {
+    "title": "Markdown 编辑器",
+    "help": "调整排版编辑的显示和输入习惯。设置自动保存到当前工作区的本机偏好，已打开的卡片同步生效。",
+    "revealScope": "Markdown 符号显示范围",
+    "scopeLine": "当前逻辑行（默认）",
+    "scopeBlock": "当前段落或代码块",
+    "scopeAll": "全文",
+    "scopeNone": "始终隐藏",
+    "scopeHelp": "显示真实可编辑的符号，同时保留文字格式。自动换行仍算同一逻辑行；图片、表格的内部参数不会展开。",
+    "markerStyle": "符号颜色",
+    "styleMuted": "柔和颜色（默认）",
+    "styleAccent": "强调色",
+    "revealSelection": "展开选区涉及行的符号",
+    "selectionHelp": "在按行或段落显示时，跨行选择也展开涉及的行。选择“始终隐藏”时不展开。",
+    "formatShortcuts": "启用格式快捷键",
+    "shortcutsHelp": "Ctrl+B 粗体、Ctrl+I 斜体、Ctrl+Shift+X 删除线、Ctrl+` 行内代码、Ctrl+= 下标、Ctrl+Shift+= 上标。",
+    "spellcheck": "启用系统拼写检查",
+    "copyFormat": "排版编辑复制到其他应用时",
+    "copyMarkdown": "保留 Markdown 格式（默认）",
+    "copyPlain": "仅复制文字",
+    "copyHelp": "KankanBan 内部复制粘贴仍保留 Markdown 与图片、表格引用；源码模式对外复制始终保留原文。",
+    "reset": "恢复编辑器默认设置",
+    "sourceHelp": "全文源码模式仍只通过正文右下角的切换按钮进入和退出；显示范围设置不会替你切换模式。"
   }
 }

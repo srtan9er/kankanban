@@ -1,8 +1,8 @@
-import {EditorState,TextSelection} from 'prosemirror-state';
-import {toggleMark} from 'prosemirror-commands';
+import {TextSelection} from 'prosemirror-state';
 import {Fragment} from 'prosemirror-model';
 import {parseBodyObjects} from '../core/body-objects.ts';
-import {parseRichBody,serializeRichBody,richBodySchema,richBodySerializer,sourceToVisualPosition,visualPositionToSource} from './rich-editor-model.ts';
+import {inlineText,type InlineSourceMark} from '../core/markdown-syntax.ts';
+import {parseRichBody,richBodySchema,richBodySerializer,sourceToVisualPosition} from './rich-editor-model.ts';
 
 export type FormattedRange={start:number;end:number;backward:boolean;inside:boolean};
 export type FormattedPoint={node:Node;offset:number};
@@ -51,8 +51,19 @@ function emptyCaretAnchor(root:HTMLElement,source:string,target:number,all:Unit[
   }
  }
  const height=cssNumber(font.lineHeight,cssNumber(font.fontSize,cssNumber(bodyStyle.fontSize,13))*1.6);
- let anchor=root.querySelector<HTMLElement>('[data-editor-caret-anchor]');if(!anchor){anchor=root.ownerDocument.createElement('span');anchor.dataset.editorCaretAnchor='true';anchor.textContent='\u200b';root.append(anchor);}
- anchor.style.cssText='position:absolute;display:block;width:0;overflow:visible;pointer-events:none;white-space:pre';anchor.style.left=`${x-rootBox.left-root.clientLeft+root.scrollLeft}px`;anchor.style.top=`${y-rootBox.top-root.clientTop+root.scrollTop}px`;anchor.style.height=`${height}px`;anchor.style.lineHeight=`${height}px`;
+ let anchor=root.querySelector<HTMLElement>(`[data-editor-caret-anchor][data-source-start="${target}"]`);if(!anchor){
+  anchor=root.ownerDocument.createElement('span');anchor.dataset.editorCaretAnchor='true';anchor.textContent='\u200b';
+  // DOM order must match source order as well: otherwise selecting two empty-line endpoints omits the real text between them.
+  const first=all[0],next=all.find(unit=>unit.start>target);
+  if(first&&target<=first.start)root.prepend(anchor);
+  else if(target>=source.length)root.append(anchor);
+  else if(emptyUnit)emptyUnit.element.append(anchor);
+  else if(next)(next.element.closest('[data-md-kind]')??next.element).before(anchor);
+  else root.append(anchor);
+ }
+ anchor.style.cssText='position:absolute;display:block;width:0;overflow:visible;pointer-events:none;white-space:pre';
+ const container=anchor.offsetParent instanceof HTMLElement?anchor.offsetParent:root,containerBox=container===root?rootBox:container.getBoundingClientRect();
+ anchor.style.left=`${x-containerBox.left-container.clientLeft+container.scrollLeft}px`;anchor.style.top=`${y-containerBox.top-container.clientTop+container.scrollTop}px`;anchor.style.height=`${height}px`;anchor.style.lineHeight=`${height}px`;
  for(const key of ['fontFamily','fontSize','fontWeight','fontStyle','letterSpacing'] as const)anchor.style[key]=font[key];
  anchor.dataset.sourceStart=String(target);anchor.dataset.sourceEnd=String(target);return {node:anchor.firstChild!,offset:0};
 }
@@ -83,14 +94,17 @@ export function formattedDOMRange(root:HTMLElement,fallback:FormattedRange):Form
  return {start:Math.min(start,end),end:Math.max(start,end),backward:!selection.isCollapsed&&dom.startContainer===selection.focusNode&&dom.startOffset===selection.focusOffset,inside:true};
 }
 export function setFormattedDOMRange(root:HTMLElement,source:string,range:FormattedRange):FormattedSnapshot{
+ // Both endpoints may be empty source lines. A shared mutable anchor would collapse that range to its last endpoint.
+ for(const anchor of root.querySelectorAll<HTMLElement>('[data-editor-caret-anchor]'))if(Number(anchor.dataset.sourceStart)!==range.start&&Number(anchor.dataset.sourceStart)!==range.end)anchor.remove();
  const first=formattedPointAtOffset(root,source,range.start,1),last=range.start===range.end?first:formattedPointAtOffset(root,source,range.end,-1),selection=root.ownerDocument.getSelection();if(selection?.setBaseAndExtent){if(range.backward)selection.setBaseAndExtent(last.node,last.offset,first.node,first.offset);else selection.setBaseAndExtent(first.node,first.offset,last.node,last.offset);}else if(selection){const dom=root.ownerDocument.createRange();dom.setStart(first.node,first.offset);dom.setEnd(last.node,last.offset);selection.removeAllRanges();selection.addRange(dom);}return formattedSnapshot(root);
 }
 export function formattedCaretRect(root:HTMLElement,source:string,offset:number):DOMRect|null{
  const point=formattedPointAtOffset(root,source,offset),range=root.ownerDocument.createRange();try{range.setStart(point.node,point.offset);range.collapse(true);const rect=range.getBoundingClientRect?.();if(rect&&rect.height>0)return rect;const element=point.node.nodeType===1?point.node as Element:point.node.parentElement!,box=element.getBoundingClientRect(),Rect=root.ownerDocument.defaultView!.DOMRect;return new Rect(box.left,box.top,0,box.height||20.8);}catch{return null;}
 }
-export function replaceFormattedSource(source:string,range:FormattedRange,inserted:string):{value:string;range:FormattedRange}{
+export const formattedRangeIncludesSyntax=(root:HTMLElement,range:FormattedRange):boolean=>units(root).some(unit=>unit.element.closest('[data-markdown-syntax]')&&unit.start<range.end&&unit.end>range.start);
+export function replaceFormattedSource(source:string,range:FormattedRange,inserted:string,cleanup=true):{value:string;range:FormattedRange}{
  let {start,end}=range;for(const object of parseBodyObjects(source))if(start<object.end&&end>object.start || start===end&&start>object.start&&start<object.end){start=Math.min(start,object.start);end=Math.max(end,object.end);}
- if(!inserted&&start<end){
+ if(cleanup&&!inserted&&start<end){
   const wrappers=['***','**','~~','*','^','_','`'];let changed=true;
   while(changed){changed=false;for(const delimiter of wrappers){const from=start-delimiter.length;if(from<0||source.slice(from,start)!==delimiter||source.slice(end,end+delimiter.length)!==delimiter)continue;let escapes=0;for(let i=from-1;i>=0&&source[i]==='\\';i--)escapes++;if(escapes%2)continue;start=from;end+=delimiter.length;changed=true;break;}}
  }
@@ -98,7 +112,7 @@ export function replaceFormattedSource(source:string,range:FormattedRange,insert
 }
 /** Delete visible graphemes/objects while leaving hidden Markdown delimiters intact. */
 export function deleteFormattedSource(root:HTMLElement,source:string,range:FormattedRange,backward:boolean):{value:string;range:FormattedRange}{
- if(range.start!==range.end)return replaceFormattedSource(source,range,'');
+ if(range.start!==range.end)return replaceFormattedSource(source,range,'',!formattedRangeIncludesSyntax(root,range));
  const at=range.start,spans:{start:number;end:number}[]=[];
  if(backward&&source[at-1]==='\n'){const start=source[at-2]==='\r'?at-2:at-1;return replaceFormattedSource(source,{...range,start},'');}
  if(!backward&&(source[at]==='\n'||source[at]==='\r'&&source[at+1]==='\n'))return replaceFormattedSource(source,{...range,end:at+(source[at]==='\r'?2:1)},'');
@@ -110,15 +124,102 @@ export function deleteFormattedSource(root:HTMLElement,source:string,range:Forma
  }
  const chosen=backward?spans.filter(span=>span.end<=at).sort((a,b)=>b.end-a.end)[0]:spans.filter(span=>span.start>=at).sort((a,b)=>a.start-b.start)[0];
  if(!chosen)return {value:source,range};
- const result=replaceFormattedSource(source,{...range,...chosen},'');
+ const result=replaceFormattedSource(source,{...range,...chosen},'',!formattedRangeIncludesSyntax(root,{...range,...chosen}));
  // Keep the caret on the same side of a closing marker after a partial deletion.
  if(result.value!==source){let prefix=0;while(prefix<source.length&&prefix<result.value.length&&source[prefix]===result.value[prefix])prefix++;let oldEnd=source.length,newEnd=result.value.length;while(oldEnd>prefix&&newEnd>prefix&&source[oldEnd-1]===result.value[newEnd-1]){oldEnd--;newEnd--;}const offset=at>=oldEnd?at+newEnd-oldEnd:Math.min(at,prefix);result.range={start:offset,end:offset,backward:false,inside:true};}
  return result;
 }
+const sourceMarkDelimiters:Readonly<Record<string,string>>={strong:'**',em:'*',strike:'~~',sup:'^',sub:'_',code:'`'};
+type SourceEdit={from:number;to:number;insert:string};
+const unescaped=(source:string,offset:number)=>{let count=0;for(let i=offset-1;i>=0&&source[i]==='\\';i--)count++;return count%2===0;};
+function hasSourceDelimiter(source:string,from:number,delimiter:string):boolean{
+ if(from<0||source.slice(from,from+delimiter.length)!==delimiter||!unescaped(source,from))return false;
+ if(delimiter==='*'){
+  // Italic at a bold boundary must add the third star, never remove half of **.
+  let start=from,end=from+1;while(source[start-1]==='*')start--;while(source[end]==='*')end++;
+  return (end-start)%2===1;
+ }
+ return true;
+}
+function markEdits(source:string,start:number,end:number,delimiter:string,mark:string,sourceMarks:InlineSourceMark[]):SourceEdit[]{
+ const size=delimiter.length;
+ if(end-start>=size*2&&hasSourceDelimiter(source,start,delimiter)&&hasSourceDelimiter(source,end-size,delimiter))return [{from:start,to:start+size,insert:''},{from:end-size,to:end,insert:''}];
+ if(hasSourceDelimiter(source,start-size,delimiter)&&hasSourceDelimiter(source,end,delimiter))return [{from:start-size,to:start,insert:''},{from:end,to:end+size,insert:''}];
+ const enclosing=sourceMarks.filter(item=>item.marks.includes(mark)&&item.contentStart<=start&&item.contentEnd>=end).sort((a,b)=>(a.end-a.start)-(b.end-b.start))[0];
+ if(enclosing){
+  let before=start,after=end;while(before>enclosing.contentStart&&/[ \t]/.test(source[before-1]!))before--;while(after<enclosing.contentEnd&&/[ \t]/.test(source[after]!))after++;
+  const remaining=enclosing.marks.length>1?(mark==='strong'?'*':'**'):'';
+  return [before===enclosing.contentStart?{from:enclosing.start,to:enclosing.contentStart,insert:remaining}:{from:before,to:before,insert:enclosing.delimiter},...(before!==enclosing.contentStart&&remaining?[{from:start,to:start,insert:remaining}]:[]),...(after!==enclosing.contentEnd&&remaining?[{from:end,to:end,insert:remaining}]:[]),after===enclosing.contentEnd?{from:enclosing.contentEnd,to:enclosing.end,insert:remaining}:{from:after,to:after,insert:enclosing.delimiter}];
+ }
+ const overlapping=sourceMarks.filter(item=>item.marks.includes(mark)&&item.contentStart<end&&item.contentEnd>start);
+ if(overlapping.length){
+  // Adding a style over mixed plain/styled text merges intersecting spans instead of nesting identical delimiters.
+  const from=Math.min(start,...overlapping.map(item=>item.contentStart)),to=Math.max(end,...overlapping.map(item=>item.contentEnd));
+  return [{from,to:from,insert:delimiter},...overlapping.flatMap(item=>{const remaining=item.marks.length>1?(mark==='strong'?'*':'**'):'';return [{from:item.start,to:item.contentStart,insert:remaining},{from:item.contentEnd,to:item.end,insert:remaining}];}),{from:to,to,insert:delimiter}];
+ }
+ return [{from:start,to:start,insert:delimiter},{from:end,to:end,insert:delimiter}];
+}
+function sourceLineMarks(source:string,offset:number,objects:ReturnType<typeof parseBodyObjects>):InlineSourceMark[]{
+ const from=offset===0?0:source.lastIndexOf('\n',offset-1)+1,newline=source.indexOf('\n',offset),to=newline<0?source.length:newline;
+ let masked=source.slice(from,to);for(const object of objects){const start=Math.max(from,object.start),end=Math.min(to,object.end);if(start<end)masked=masked.slice(0,start-from)+masked.slice(start-from,end-from).replace(/[^\r\n]/g,' ')+masked.slice(end-from);}
+ const marks:InlineSourceMark[]=[];inlineText(masked,from,{},0,mark=>marks.push(mark));return marks;
+}
+function mapSourceEditPosition(offset:number,edits:SourceEdit[],bias:number):number{
+ let delta=0;
+ for(const edit of edits){
+  if(offset<edit.from)break;
+  if(edit.from===edit.to){if(offset>edit.from||offset===edit.from&&bias>0)delta+=edit.insert.length;continue;}
+  if(offset>=edit.to){delta+=edit.insert.length-(edit.to-edit.from);continue;}
+  return edit.from+delta;
+ }
+ return offset+delta;
+}
+/** Delimiter-only source transactions: unrelated spelling, whitespace and CRLF survive verbatim. */
 export function formatSourceMark(source:string,range:FormattedRange,mark:string):{value:string;range:FormattedRange}{
- let state=EditorState.create({doc:parseRichBody(source)});const from=sourceToVisualPosition(state.doc,range.start),to=sourceToVisualPosition(state.doc,range.end,1);state=state.apply(state.tr.setSelection(TextSelection.between(state.doc.resolve(from),state.doc.resolve(to))));
- toggleMark(richBodySchema.marks[mark]!,undefined,{removeWhenPresent:false})(state,tr=>{state=state.apply(tr);});
- return {value:serializeRichBody(state.doc),range:{...range,start:visualPositionToSource(state.doc,state.selection.from,1),end:visualPositionToSource(state.doc,state.selection.to,-1)}};
+ const delimiter=sourceMarkDelimiters[mark];if(!delimiter)return {value:source,range};
+ const start=Math.max(0,Math.min(source.length,range.start)),end=Math.max(start,Math.min(source.length,range.end)),objects=parseBodyObjects(source);
+ if(start===end){
+  if(objects.some(object=>start>object.start&&start<object.end))return {value:source,range};
+  const closing=sourceLineMarks(source,start,objects).find(item=>item.marks.includes(mark)&&item.contentEnd===start);if(closing)return {value:source,range:{...range,start:closing.end,end:closing.end}};
+  const size=delimiter.length,remove=hasSourceDelimiter(source,start-size,delimiter)&&hasSourceDelimiter(source,start,delimiter),from=remove?start-size:start,to=remove?start+size:start,insert=remove?'':delimiter+delimiter,offset=remove?start-size:start+size;
+  return {value:source.slice(0,from)+insert+source.slice(to),range:{...range,start:offset,end:offset}};
+ }
+ const edits:SourceEdit[]=[];
+ // Inline styles cannot span logical lines in the renderer's dialect. Keep line endings and block prefixes intact.
+ for(let at=start;at<end;){
+  const newline=source.indexOf('\n',at),lineEnd=Math.min(end,newline<0?source.length:newline),rawEnd=source[lineEnd-1]==='\r'?lineEnd-1:lineEnd;
+  let from=at,to=rawEnd;
+  if(at===0||source[at-1]==='\n'){
+   const line=source.slice(at,rawEnd);
+   if(/^ {0,3}(?:`{3,}|~{3,})/.test(line)){at=lineEnd+1;continue;}
+   from+=/^(?: {0,3}>[ \t]?)*(?: {0,3}(?:#{1,6}[ \t]+|[-+*][ \t]+|\d+[.)][ \t]+))?(?:\[[ xX]\][ \t]+)?/.exec(line)?.[0].length??0;
+  }
+  while(from<to&&/[ \t]/.test(source[from]!))from++;while(to>from&&/[ \t]/.test(source[to-1]!))to--;
+  const sourceMarks=sourceLineMarks(source,at,objects);
+  let segment=from;
+  for(const object of objects){if(object.end<=segment||object.start>=to)continue;if(object.start>segment)edits.push(...markEdits(source,segment,object.start,delimiter,mark,sourceMarks));segment=Math.min(to,object.end);}
+  if(segment<to)edits.push(...markEdits(source,segment,to,delimiter,mark,sourceMarks));
+  at=lineEnd+1;
+ }
+ edits.sort((a,b)=>a.from-b.from||a.to-b.to);let value=source;for(const edit of edits.slice().reverse())value=value.slice(0,edit.from)+edit.insert+value.slice(edit.to);
+ return {value,range:{...range,start:mapSourceEditPosition(start,edits,1),end:mapSourceEditPosition(end,edits,-1)}};
+}
+
+/** Visible text only: revealed syntax and floating-object controls never enter a plain-text copy. */
+export function selectedFormattedText(root:HTMLElement,source:string,range:FormattedRange):string{
+ const objects=parseBodyObjects(source),parts:{start:number;end:number;text:string}[]=objects.filter(object=>object.start<range.end&&object.end>range.start).map(object=>({start:object.start,end:object.end,text:`<${object.displayName}>`}));
+ for(const unit of units(root)){
+  if(unit.atomic||objects.some(object=>unit.start>=object.start&&unit.end<=object.end)||unit.element.closest('[data-markdown-syntax]')||unit.element.hasAttribute('data-editor-caret-anchor')||unit.end<=range.start||unit.start>=range.end)continue;
+  const raw=unit.element.textContent??'';let part='',partStart:number|undefined,partEnd=unit.end;
+  for(let index=0;index<raw.length;index++){
+   const from=unit.offsets[index]!,to=unit.offsets[index+1]!;if(from>=range.start&&to<=range.end&&to>from){partStart??=from;partEnd=to;part+=raw[index];}
+  }
+  if(!part||partStart===undefined)continue;
+  parts.push({start:partStart,end:partEnd,text:part});
+ }
+ const newlines=(from:number,to:number)=>'\n'.repeat((source.slice(from,to).match(/\r\n|\r|\n/g)??[]).length);
+ let text='',previousEnd=range.start;for(const part of parts.sort((a,b)=>a.start-b.start)){text+=newlines(previousEnd,part.start)+part.text;previousEnd=part.end;}text+=newlines(previousEnd,range.end);
+ return text;
 }
 export function selectedFormattedSource(source:string,range:FormattedRange):string{
  const doc=parseRichBody(source),selection=TextSelection.between(doc.resolve(sourceToVisualPosition(doc,range.start)),doc.resolve(sourceToVisualPosition(doc,range.end,1))),slice=selection.content(),content=slice.content.firstChild?.isInline?Fragment.from(richBodySchema.nodes.paragraph!.create(null,slice.content)):slice.content;return richBodySerializer.serialize(richBodySchema.topNodeType.create(null,content));

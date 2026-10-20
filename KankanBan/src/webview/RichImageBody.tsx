@@ -25,13 +25,16 @@ import {flowImageText,imageTextSlots,type ImageExclusion,type ImageTextLine} fro
 import type {Request} from './controller.ts';
 import {openLink} from './native.ts';
 import {flowCaretFromPoint,fragmentSourceMap,moveFlowImage,type FlowCaret} from './flow-image-drag.ts';
-import {inlineText,horizontalRule,tableCells,tableAlignment,type InlineText} from './markdown-syntax.ts';
+import {horizontalRule,tableCells,tableAlignment,type InlineText} from './markdown-syntax.ts';
+import {markdownSyntaxInline,markdownSyntaxRevealed,markdownSyntaxRevealRanges,type MarkdownSyntaxRange,type MarkdownSyntaxReveal} from './markdown-syntax-reveal.ts';
 import './image-layout.css';
 import './flow-image-drag.css';
+import './markdown-syntax-reveal.css';
 
 type Atom={kind:'text';text:string;start:number}|{kind:'image';index:number};
-type Segment=Omit<InlineText,'kind'|'start'|'end'> & {kind:InlineText['kind']|'task';start?:number;end?:number;sourceMap?:number[];task?:Paragraph['task'];label?:string}|{kind:'image';index:number;text:string};
-type Paragraph={kind:'paragraph';tag:'p'|'h1'|'h2'|'h3'|'blockquote'|'pre';segments:Segment[];size:number;lineHeight:number;metric?:ParagraphMetric;prefix?:string;task?:{offset:number;checked:boolean}};
+type Segment=Omit<InlineText,'kind'|'start'|'end'> & {kind:InlineText['kind']|'task';start?:number;end?:number;sourceMap?:number[];task?:Paragraph['task'];label?:string;syntaxMarker?:boolean}|{kind:'image';index:number;text:string};
+type CodeLine={text:string;start:number;end:number;syntaxMarker?:boolean};
+type Paragraph={kind:'paragraph';tag:'p'|'h1'|'h2'|'h3'|'blockquote'|'pre';segments:Segment[];codeLines?:CodeLine[];size:number;lineHeight:number;metric?:ParagraphMetric;prefix?:string;sourcePrefix?:boolean;rule?:boolean;task?:{offset:number;checked:boolean}};
 type Block=Paragraph|{kind:'object';index:number}|{kind:'gap';start:number;end:number}|{kind:'rule';start:number;end:number}|{kind:'table';rows:Segment[][][];alignment:('left'|'right'|'center')[]};
 type ObjectPlacement=ImagePlacement & {data?:TableData};
 type Geometry={layout:ImageLayout;x:number;y:number;width:number;height:number};
@@ -50,12 +53,12 @@ const font=(paragraph:Paragraph,segment:Segment,family:string)=>{
 };
 const inlineSpacing=(paragraph:Paragraph,segment:Segment)=>segment.kind==='code'?paragraph.metric?.code.letterSpacing ?? paragraph.metric?.letterSpacing ?? 0:paragraph.metric?.letterSpacing ?? 0;
 const inlineChrome=(paragraph:Paragraph,segment:Segment)=>segment.kind==='code' && paragraph.metric?paragraph.metric.code.left+paragraph.metric.code.right:0;
-function segments(atoms:Atom[]):Segment[]{
+function segments(atoms:Atom[],reveal:readonly MarkdownSyntaxRange[]=[]):Segment[]{
  let value='';const offsets:number[]=[],pictures=new Map<number,number>();
  for(const atom of atoms){if(atom.kind==='image'){pictures.set(value.length,atom.index);value+='\uFFFC';offsets.push(-1);}else{for(let i=0;i<atom.text.length;i++)offsets.push(atom.start+i);value+=atom.text;}}
  offsets.push(atoms.at(-1)?.kind==='text'?(atoms.at(-1) as Extract<Atom,{kind:'text'}>).start+(atoms.at(-1) as Extract<Atom,{kind:'text'}>).text.length:0);
  const result:Segment[]=[];
- for(const token of inlineText(value)){
+ for(const token of markdownSyntaxInline(value,index=>offsets[index] ?? -1,reveal)){
   let from=0;
   const append=(to:number)=>{if(to<=from)return;const start=token.start+from,end=token.start+to;const map=offsets.slice(start,end);map.push((offsets[end-1] ?? 0)+1);result.push({...token,text:token.text.slice(from,to),start:map[0]!,end:map.at(-1)!,...(map.every((offset,i)=>offset===map[0]!+i)?{}:{sourceMap:map})});};
   // Images remain atomic even inside formatted text.
@@ -65,7 +68,7 @@ function segments(atoms:Atom[]):Segment[]{
  return result;
 }
 /** One sequence owns all body text; free images are removed exactly once, not rendered as text. */
-function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[]):Block[]{
+function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[],reveal:readonly MarkdownSyntaxRange[]=[]):Block[]{
  const rows:{atoms:Atom[];start:number;end:number}[]=[],row:Atom[]=[];let rowStart=0;
  const finish=(end:number)=>{rows.push({atoms:row.splice(0),start:rowStart,end});rowStart=end+1;};
  const append=(value:string,start:number)=>{let offset=start;value.split('\n').forEach((line,index)=>{if(index){finish(offset-1);}if(line){const last=row.at(-1);if(last?.kind==='text' && last.start+last.text.length===offset)last.text+=line;else row.push({kind:'text',text:line,start:offset});}offset+=line.length+1;});};
@@ -80,15 +83,15 @@ function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[]):Blo
   for(const atom of source.atoms){if(atom.kind==='image' && references[atom.index]?.table){emit();parts.push({atoms:[atom],start:references[atom.index]!.start,end:references[atom.index]!.end});}else pending.push(atom);}emit();return parts;
  });
  rows.splice(0,rows.length,...separated);
- const blocks:Block[]=[],code:{text:string;start:number;end:number}[]=[];let fenced:{char:string;length:number}|null=null;
- const codeBlock=()=>{if(code.length)blocks.push({kind:'paragraph',tag:'pre',segments:[{kind:'text',text:code.map(row=>row.text).join('\n'),start:code[0]!.start,end:code.at(-1)!.end}],size:12,lineHeight:20.8});code.length=0;};
+ const blocks:Block[]=[],code:CodeLine[]=[];let fenced:{char:string;length:number}|null=null;
+ const codeBlock=()=>{if(code.length){const parts:Segment[]=[];code.forEach((row,index)=>{if(index){const before=code[index-1]!;parts.push({kind:'text',text:'\n',start:before.end,end:before.end+1});}parts.push({kind:'text',...row});});blocks.push({kind:'paragraph',tag:'pre',segments:parts,codeLines:code.slice(),size:12,lineHeight:20.8});}code.length=0;};
  for(let rowIndex=0;rowIndex<rows.length;rowIndex++){const source=rows[rowIndex]!,row=source.atoms;
   if(row.length===1 && row[0]!.kind==='image' && references[row[0]!.index]?.table){blocks.push({kind:'object',index:row[0]!.index});continue;}
   const raw=row.map(atom=>atom.kind==='text'?atom.text:'').join('');
-  const fence=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(raw);
-  if(fence){if(!fenced){fenced={char:fence[1]![0]!,length:fence[1]!.length};continue;}if(fence[1]![0]===fenced.char && fence[1]!.length>=fenced.length && !fence[2]!.trim()){codeBlock();fenced=null;continue;}}
+  const fence=/^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(raw);
+  if(fence){if(!fenced){fenced={char:fence[1]![0]!,length:fence[1]!.length};if(markdownSyntaxRevealed(reveal,source.start))code.push({text:raw,start:source.start,end:source.end,syntaxMarker:true});continue;}if(fence[1]![0]===fenced.char && fence[1]!.length>=fenced.length && !fence[2]!.trim()){if(markdownSyntaxRevealed(reveal,source.start))code.push({text:raw,start:source.start,end:source.end,syntaxMarker:true});codeBlock();fenced=null;continue;}}
   if(fenced){code.push({text:raw,start:source.start,end:source.end});continue;}
-  if(!row.some(atom=>atom.kind==='image') && horizontalRule(raw)){blocks.push({kind:'rule',start:source.start,end:source.end});continue;}
+  if(!row.some(atom=>atom.kind==='image') && horizontalRule(raw)){if(markdownSyntaxRevealed(reveal,source.start))blocks.push({kind:'paragraph',tag:'p',rule:true,segments:[{kind:'text',text:raw,start:source.start,end:source.end,syntaxMarker:true}],size:13,lineHeight:20.8});else blocks.push({kind:'rule',start:source.start,end:source.end});continue;}
   const align=rows[rowIndex+1]?tableAlignment(text.slice(rows[rowIndex+1]!.start,rows[rowIndex+1]!.end)):null;
   const header=tableCells(text.slice(source.start,source.end),source.start);
   if(align && header?.length===align.length){
@@ -100,14 +103,14 @@ function bodyBlocks(text:string,references:BodyObject[],geometry:Geometry[]):Blo
    blocks.push({kind:'table',rows:tableRows,alignment:align});continue;
   }
   if(!raw.trim() && !row.some(atom=>atom.kind==='image')){blocks.push({kind:'gap',start:source.start,end:source.end});continue;}
-  let tag:Paragraph['tag']='p',size=13,lineHeight=20.8,prefix:string|undefined,task:Paragraph['task'];
+  let tag:Paragraph['tag']='p',size=13,lineHeight=20.8,prefix:string|undefined,task:Paragraph['task'];const sourcePrefix:Segment[]=[];
   const first=row[0]?.kind==='text'?row[0]:undefined,heading=/^(#{1,3}) /.exec(first?.text ?? '');
-  const trim=(count:number)=>{first!.text=first!.text.slice(count);first!.start+=count;};
+  const trim=(count:number)=>{if(markdownSyntaxRevealed(reveal,first!.start))sourcePrefix.push({kind:'text',text:first!.text.slice(0,count),start:first!.start,end:first!.start+count,syntaxMarker:true});first!.text=first!.text.slice(count);first!.start+=count;};
   if(heading){tag=heading[1]!.length===1?'h1':heading[1]!.length===2?'h2':'h3';size=tag==='h1'?23:tag==='h2'?19:16;lineHeight=size*1.6;trim(heading[0].length);}
   else if(first?.text.startsWith('> ')){tag='blockquote';trim(2);}
   else if(first && /^[-*] \[[ xX]\] /.test(first.text)){task={offset:first.start+3,checked:first.text[3]?.toLowerCase()==='x'};trim(6);}
   else if(first && /^[-*] /.test(first.text)){prefix='•';trim(2);}
-  blocks.push({kind:'paragraph',tag,segments:segments(row),size,lineHeight,...(prefix===undefined?{}:{prefix}),...(task?{task}:{})});
+  blocks.push({kind:'paragraph',tag,segments:[...sourcePrefix,...segments(row,reveal)],size,lineHeight,...(sourcePrefix.length?{sourcePrefix:true}:{}),...(prefix===undefined?{}:{prefix}),...(task?{task}:{})});
  }
  if(fenced)codeBlock();
  return blocks;
@@ -119,8 +122,13 @@ function imageGeometry(reference:BodyObject,width:number,intrinsic?:{width:numbe
  const w=reference.width ?? Math.min(width,reference.layout==='inline'?120:natural.width),h=reference.height ?? Math.max(8,w*natural.height/Math.max(1,natural.width));
  return {layout:reference.layout,x:reference.x ?? 0,y:reference.y ?? 0,width:Math.max(8,w),height:Math.max(8,h)};
 }
-type Props={text:string;images:CardImage[];id?:string|undefined;send?:((request:Request)=>Promise<unknown>)|undefined;prepare?:(()=>Promise<unknown>)|undefined;compact?:boolean};
+type Props={text:string;images:CardImage[];id?:string|undefined;send?:((request:Request)=>Promise<unknown>)|undefined;prepare?:(()=>Promise<unknown>)|undefined;compact?:boolean;syntaxReveal?:MarkdownSyntaxReveal|undefined};
 type Gesture={pointerId:number;index:number;before:string;reference:BodyObject;start:Geometry;grabX:number;grabY:number;resize:boolean;clientX:number;clientY:number;moved:boolean;flowTarget:FlowCaret|null;entering:boolean;aspectRatio:number};
+/** Code uses pre-wrap: every whitespace character retains its own source boundary. */
+function preformattedSourceMap(source:string,rendered:string,start:number,from:number):{offsets:number[];next:number}{
+ const found=source.indexOf(rendered,from),offset=found<0?from:found;
+ return {offsets:Array.from({length:rendered.length+1},(_,index)=>start+offset+index),next:offset+rendered.length};
+}
 function routeCodeLine(prepared:PreparedTextWithSegments,width:number,startY:number,height:number,rectangles:ImageExclusion[]):{lines:ImageTextLine[];height:number}{
  const lines:ImageTextLine[]=[];let y=startY,cursor:LayoutCursor={segmentIndex:0,graphemeIndex:0};
  if(!layoutNextLine(prepared,cursor,width))return {lines,height:y+height};
@@ -136,7 +144,7 @@ function routeCodeLine(prepared:PreparedTextWithSegments,width:number,startY:num
  return {lines,height:y};
 }
 
-export function RichImageBody({text,images,id,send:write,prepare,compact=false}:Props){
+export function RichImageBody({text,images,id,send:write,prepare,compact=false,syntaxReveal}:Props){
  const {editable}=useContext(EditMode),send=editable?write:undefined;
  const host=useRef<HTMLDivElement>(null),frames=useRef(new Map<number,HTMLDivElement>()),latest=useRef(text),gesture=useRef<Gesture|null>(null),stopGesture=useRef<(()=>void)|null>(null),clickCleanup=useRef<(()=>void)|null>(null),preparedCache=useRef(new Map<number|string,{key:string;prepared:PreparedRichInline}>());
  const fallbackDock=useRef<HTMLDivElement>(null),[tableDock,setTableDock]=useState<HTMLElement|null>(null);
@@ -162,7 +170,8 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
  const tableKey=JSON.stringify([text,width,geometry.map(g=>[g.width,g.height,g.layout])]);
  const stack=imageStack(references.map((reference,index)=>({...reference,layout:geometry[index]!.layout})));
  const currentGeometry=useRef(geometry);currentGeometry.current=geometry;
- const blocks=useMemo(()=>bodyBlocks(text,references,geometry).map(block=>{if(block.kind!=='paragraph')return block;const metric=textMetrics?.paragraphs[block.task?'task':block.prefix?'list':block.tag];return metric?{...block,metric,size:metric.size,lineHeight:metric.lineHeight}:block;}),[text,references,preview?.placement.layout,textMetrics]);
+ const reveal=useMemo(()=>markdownSyntaxRevealRanges(text,syntaxReveal),[text,syntaxReveal]);
+ const blocks=useMemo(()=>bodyBlocks(text,references,geometry,reveal).map(block=>{if(block.kind!=='paragraph')return block;const metric=textMetrics?.paragraphs[block.task?'task':block.prefix?'list':block.tag];return metric?{...block,metric,size:metric.size,lineHeight:metric.lineHeight}:block;}),[text,references,preview?.placement.layout,textMetrics,reveal]);
  const free=geometry.flatMap((rect,index)=>rect.layout==='float'?[{...rect,index}]:[]),wrap=free.length>0;
  useLayoutEffect(()=>{
   const root=host.current;if(!root)return;const origin=root.getBoundingClientRect();let width=0,height=0;
@@ -342,7 +351,8 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
   if(segment.kind==='image')return gallery(segment.index,undefined,true);
   if(segment.kind==='task')return <span key={index} className="rich-image-text">{taskCheck(segment.task!,segment.label ?? '')}</span>;
   const value=textOverride ?? segment.text,offsets=map && segment.sourceMap?map.map(offset=>segment.sourceMap![offset-segment.start!] ?? segment.end!):map ?? segment.sourceMap;
-  const source=segment.start===undefined?{className:'rich-image-text'}:{className:'rich-image-text','data-source-start':offsets?.[0] ?? segment.start,'data-source-end':offsets?.at(-1) ?? segment.end,...(offsets?{'data-source-map':JSON.stringify(offsets)}:{})};
+  const className=`rich-image-text${segment.syntaxMarker?' markdown-syntax-marker':''}`;
+  const source=segment.start===undefined?{className}:{className,'data-source-start':offsets?.[0] ?? segment.start,'data-source-end':offsets?.at(-1) ?? segment.end,...(offsets?{'data-source-map':JSON.stringify(offsets)}:{}),...(segment.syntaxMarker?{'data-markdown-syntax':syntaxReveal?.markerStyle??'muted'}:{})};
   let node:ReactNode=value;
   if(segment.strong)node=<strong>{node}</strong>;if(segment.italic)node=<em>{node}</em>;if(segment.deleted)node=<del>{node}</del>;
   if(segment.script==='sup')node=<sup>{node}</sup>;if(segment.script==='sub')node=<sub>{node}</sub>;
@@ -372,17 +382,17 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
    return <table key={index} data-table-block={index} className="markdown-table" style={wrap?{position:'absolute',left:0,top,width,margin:0}:undefined}><thead>{row(block.rows[0]!,0)}</thead><tbody>{block.rows.slice(1).map((cells,r)=>row(cells,r+1))}</tbody></table>;
   }
 
-  if(!wrap){if(block.kind==='gap')return <div className="paragraph-gap" data-source-start={block.start} data-source-end={block.end} key={index}/>;const Tag=block.tag==='p' && references.length?'div':block.tag;return <Tag className={`rich-text-paragraph ${!block.segments.some(segment=>segment.kind==='image')?'rich-text-inset':''} ${block.task?'md-task':block.prefix?'md-list':''}`} data-md-kind={block.tag} key={index} style={{fontFamily:block.metric?.family,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{block.task && taskCheck(block.task,block.segments.map(segment=>segment.text).join(''))}{block.prefix && <span>{block.prefix} </span>}{block.segments.map((s,i)=>renderSegment(s,i,undefined,undefined,block.metric))}</Tag>;}
+  if(!wrap){if(block.kind==='gap')return <div className="paragraph-gap" data-source-start={block.start} data-source-end={block.end} key={index}/>;const Tag=block.tag==='p' && references.length?'div':block.tag;return <Tag className={`rich-text-paragraph ${!block.segments.some(segment=>segment.kind==='image')?'rich-text-inset':''} ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{fontFamily:block.metric?.family,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{!block.sourcePrefix && block.task && taskCheck(block.task,block.segments.map(segment=>segment.text).join(''))}{!block.sourcePrefix && block.prefix && <span>{block.prefix} </span>}{block.segments.map((s,i)=>renderSegment(s,i,undefined,undefined,block.metric))}</Tag>;}
   if(block.kind==='gap'){const y=flowHeight;flowHeight+=textMetrics?.gap ?? 10;return <span key={index} data-source-start={block.start} data-source-end={block.end} style={{position:'absolute',left:0,top:y,height:textMetrics?.gap ?? 10,width:1}}/>;}
   flowHeight+=block.metric?.before ?? 0;
   const contentLeft=insetX+(block.metric?.left ?? 0),contentWidth=Math.max(1,textWidth-(block.metric?.left ?? 0)-(block.metric?.right ?? 0)),contentFree=free.map(rect=>({...rect,x:rect.x-contentLeft}));
   if(block.tag==='pre'){
-   const start=flowHeight,lines:{line:ImageTextLine;maps:number[][]}[]=[],f=font(block,block.segments[0]!,family);let sourceOffset=block.segments[0]?.kind==='image'?0:block.segments[0]?.start ?? 0;
-   block.segments.map(s=>s.text).join('').split('\n').forEach((source,lineIndex)=>{const key=JSON.stringify([source,f]),slot=`${index}:${lineIndex}`;let cached=preparedCode.current.get(slot);if(cached?.key!==key){cached={key,prepared:prepareWithSegments(source,f,{whiteSpace:'pre-wrap',letterSpacing:block.metric?.letterSpacing ?? 0})};preparedCode.current.set(slot,cached);}const result=routeCodeLine(cached.prepared,contentWidth,flowHeight,block.lineHeight,contentFree);let from=0;for(const line of result.lines){const maps=line.fragments.map(fragment=>{const mapped=fragmentSourceMap(source,fragment.text,sourceOffset,from);from=mapped.next;return mapped.offsets;});lines.push({line,maps});}sourceOffset+=source.length+1;flowHeight=result.height;});
+   const start=flowHeight,lines:{line:ImageTextLine;maps:number[][];syntaxMarker:boolean}[]=[],f=font(block,block.segments[0]!,family);
+   block.codeLines!.forEach(({text:source,start:sourceOffset,syntaxMarker=false},lineIndex)=>{const key=JSON.stringify([source,f]),slot=`${index}:${lineIndex}`;let cached=preparedCode.current.get(slot);if(cached?.key!==key){cached={key,prepared:prepareWithSegments(source,f,{whiteSpace:'pre-wrap',letterSpacing:block.metric?.letterSpacing ?? 0})};preparedCode.current.set(slot,cached);}const result=routeCodeLine(cached.prepared,contentWidth,flowHeight,block.lineHeight,contentFree);let from=0;for(const line of result.lines){const maps=line.fragments.map(fragment=>{const mapped=preformattedSourceMap(source,fragment.text,sourceOffset,from);from=mapped.next;return mapped.offsets;});lines.push({line,maps,syntaxMarker});}flowHeight=result.height;});
    const end=flowHeight;flowHeight+=block.metric?.after ?? 4;
-   return <pre className="rich-flow-paragraph rich-code-flow" data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:end-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{lines.map(({line,maps},i)=><span className="rich-flow-line" key={i} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,j)=><span key={j} data-source-start={maps[j]![0]} data-source-end={maps[j]!.at(-1)} data-source-map={JSON.stringify(maps[j])}>{fragment.text}</span>)}</span>)}</pre>;
+   return <pre className="rich-flow-paragraph rich-code-flow" data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:end-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{lines.map(({line,maps,syntaxMarker},i)=><span className="rich-flow-line" key={i} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,j)=>renderSegment({kind:'text',text:fragment.text,start:maps[j]![0]!,end:maps[j]!.at(-1)!,syntaxMarker},j,undefined,maps[j],block.metric))}</span>)}</pre>;
   }
-  const textSegments=block.task?[{kind:'task',text:'\uFFFC',task:block.task,label:block.segments.map(segment=>segment.text).join('')} as Segment,...block.segments]:block.prefix?[{kind:'text',text:block.prefix+' '} as Segment,...block.segments]:block.segments;
+  const textSegments=!block.sourcePrefix&&block.task?[{kind:'task',text:'\uFFFC',task:block.task,label:block.segments.map(segment=>segment.text).join('')} as Segment,...block.segments]:!block.sourcePrefix&&block.prefix?[{kind:'text',text:block.prefix+' '} as Segment,...block.segments]:block.segments;
   const items:RichInlineItem[]=textSegments.map(segment=>{
    const f=font(block,segment,family);if(segment.kind==='task')return {text:'\uFFFC',font:f,break:'never',extraWidth:(textMetrics?.taskWidth ?? 20)-measureNaturalWidth(prepareWithSegments('\uFFFC',f))};if(segment.kind!=='image')return {text:segment.text,font:f,letterSpacing:inlineSpacing(block,segment),extraWidth:inlineChrome(block,segment)};
    const glyph=measureNaturalWidth(prepareWithSegments('\uFFFC',f));return {text:'\uFFFC',font:f,break:'never',extraWidth:geometry[segment.index]!.width+8-glyph};
@@ -391,7 +401,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
   const result=flowImageText(cached.prepared,contentWidth,flowHeight,block.lineHeight,contentFree as ImageExclusion[],textSegments.map(segment=>segment.kind==='image'?geometry[segment.index]!.height+(captions[segment.index] ?? 0):block.lineHeight)),start=flowHeight;flowHeight=result.height+(block.metric?.after ?? 4);
   const sourceCursors=new Map<number,number>();
   const Tag=block.tag==='p'?'div':block.tag;
-  return <Tag className={`rich-flow-paragraph ${block.task?'md-task':block.prefix?'md-list':''}`} data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:result.height-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{result.lines.map((line:ImageTextLine,lineIndex)=><span className="rich-flow-line" key={lineIndex} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,i)=>{const segment=textSegments[fragment.itemIndex]!;let map:number[]|undefined;if(segment.kind!=='image' && segment.start!==undefined){const mapped=fragmentSourceMap(segment.text,fragment.text,segment.start,sourceCursors.get(fragment.itemIndex) ?? 0);sourceCursors.set(fragment.itemIndex,mapped.next);map=mapped.offsets;}return <span key={i} style={{marginLeft:fragment.gapBefore}}>{renderSegment(segment,i,fragment.text,map,block.metric)}</span>;})}</span>)}</Tag>;
+  return <Tag className={`rich-flow-paragraph ${block.task?'md-task':block.prefix?'md-list':''} ${block.rule?'markdown-rule-revealed':''}`} data-md-kind={block.tag} key={index} style={{position:'absolute',left:0,top:start,width,height:result.height-start,fontFamily:block.metric?.family,fontWeight:block.metric?.weight,fontSize:block.size,letterSpacing:block.metric?.letterSpacing,lineHeight:`${block.lineHeight}px`}}>{result.lines.map((line:ImageTextLine,lineIndex)=><span className="rich-flow-line" key={lineIndex} style={{left:line.x+contentLeft,top:line.y-start,width:line.width,height:line.height,lineHeight:`${line.height}px`}}>{line.fragments.map((fragment,i)=>{const segment=textSegments[fragment.itemIndex]!;let map:number[]|undefined;if(segment.kind!=='image' && segment.start!==undefined){const mapped=fragmentSourceMap(segment.text,fragment.text,segment.start,sourceCursors.get(fragment.itemIndex) ?? 0);sourceCursors.set(fragment.itemIndex,mapped.next);map=mapped.offsets;}return <span key={i} style={{marginLeft:fragment.gapBefore}}>{renderSegment(segment,i,fragment.text,map,block.metric)}</span>;})}</span>)}</Tag>;
  });
  const extent=Math.max(wrap?flowHeight+insetBottom:0,...geometry.filter(g=>floating(g.layout)).map(g=>g.y+g.height+4));
  const hover=(event:{target:EventTarget;clientX:number;clientY:number})=>{

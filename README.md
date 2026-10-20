@@ -138,6 +138,7 @@ v0.0.0.3 阶段以交互打磨与缺陷修复为主，范围、优先级和验�
 - [文案与多语言规范](KankanBan/src/i18n/README.md)
 - [涂鸦实现说明](KankanBan/src/webview/DRAWING.md)
 - [皮肤配置说明](KankanBan/src/webview/SKINS.md)
+- [Markdown 编辑器设计与设置](docs/MARKDOWN_EDITOR.md)：符号显隐、输入与复制偏好，以及开源编辑器调研。
 
 新增或修改的程序文案统一接入 `KankanBan/src/i18n/zh-CN.json`；配色从 `KankanBan/src/webview/platte.css` 中的主题色派生。
 

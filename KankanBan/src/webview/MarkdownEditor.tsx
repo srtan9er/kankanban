@@ -4,15 +4,19 @@ import {EditMode} from './edit-mode.ts';
 import {getMarkdownEditorAtoms,getMarkdownEditorRange,getMarkdownEditorSelection,mapMarkdownEditorOffset,markdownEditorNeedsRender,normalizeMarkdownEditorSelection,readMarkdownEditor,renderMarkdownEditor,setMarkdownEditorSelection,type MarkdownEditorRange} from './markdown-editor-model.ts';
 import './markdown-editor.css';
 import {nameInsertedImages} from '../core/image-identity.ts';
+import {useMarkdownEditorOptions} from './MarkdownEditorPreferences.ts';
+import {formatSourceMark} from './formatted-editor-model.ts';
 export {getMarkdownEditorSelection,readMarkdownEditor} from './markdown-editor-model.ts';
 export type MarkdownEditorProps={value:string;onChange:(value:string)=>void;onBlur?:FocusEventHandler<HTMLDivElement>|undefined;onPointerDown?:PointerEventHandler<HTMLDivElement>|undefined;onKeyDown?:KeyboardEventHandler<HTMLDivElement>|undefined;onPaste?:ClipboardEventHandler<HTMLDivElement>|undefined;onDrop?:DragEventHandler<HTMLDivElement>|undefined;disabled?:boolean|undefined;readOnly?:boolean|undefined;placeholder?:string|undefined;'aria-label'?:string|undefined;className?:string|undefined;autoFocus?:boolean|undefined};
 type HistoryEntry={value:string;selection:MarkdownEditorRange};
 const initialRange:MarkdownEditorRange={start:0,end:0,backward:false,inside:false};
 const markupInsertions=new WeakMap<HTMLElement,(raw:string)=>boolean>();
+const clipboardType='application/x-kankanban-markdown';
 /** Inserts through the mounted editor's own naming, selection and undo transaction. */
 export function insertMarkdownEditorMarkup(host:HTMLElement,raw:string):boolean{return markupInsertions.get(host)?.(raw) ?? false;}
 export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(function MarkdownEditor({value,onChange,onBlur,onPointerDown,onKeyDown,onPaste,onDrop,disabled=false,readOnly=false,placeholder,className,autoFocus,...aria},ref){
  const {editable}=useContext(EditMode);
+ const options=useMarkdownEditorOptions();
  const locked=disabled||readOnly;
  const host=useRef<HTMLDivElement>(null),composing=useRef(false);
  const history=useRef<{entries:HistoryEntry[];index:number}>({entries:[{value,selection:{...initialRange}}],index:0}),beforeRecorded=useRef(false),emitted=useRef<string|null>(null),nativeHistory=useRef<(redo:boolean)=>void>(()=>undefined);
@@ -69,22 +73,16 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
  });
  const toggleMark=(mark:string)=>{
   const element=host.current!,source=readMarkdownEditor(element),range=getMarkdownEditorRange(element);if(!range.inside)return;
-  const selected=source.slice(range.start,range.end),before=source.slice(0,range.start),after=source.slice(range.end),length=mark.length;
-  // Single-star italic must never consume one half of a bold delimiter.
-  const oddStars=(text:string,atEnd=false)=>(text.match(atEnd?/\*+$/:/^\*+/)?.[0].length ?? 0)%2===1;
-  const selectedMarked=selected.length>=length*2 && selected.startsWith(mark) && selected.endsWith(mark) && (mark!=='*' || oddStars(selected) && oddStars(selected,true));
-  const surroundingMarked=before.endsWith(mark) && after.startsWith(mark) && (mark!=='*' || oddStars(before,true) && oddStars(after));
-  if(selectedMarked){replaceSelection(selected.slice(length,-length),range,{...range,end:range.end-length*2});}
-  else if(surroundingMarked){setMarkdownEditorSelection(element,range.start-length,range.end+length);replaceSelection(selected,range,{...range,start:range.start-length,end:range.end-length});}
-  else replaceSelection(mark+selected+mark,range,{...range,start:range.start+length,end:range.end+length});
+  const result=formatSourceMark(source,range,mark);if(result.value===source){setMarkdownEditorSelection(element,result.range.start,result.range.end,result.range.backward);return;}
+  captureBefore(source,range);renderMarkdownEditor(element,result.value);setMarkdownEditorSelection(element,result.range.start,result.range.end,result.range.backward);record(result.value,getMarkdownEditorRange(element));element.dataset.empty=result.value.length===0?'true':'false';emit(result.value);
  };
- const paste=(event:ClipboardEvent<HTMLDivElement>)=>{if(disabled){event.preventDefault();return;}onPaste?.(event);if(event.defaultPrevented)return;event.preventDefault();if(!readOnly)replaceSelection(event.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n'));};
+ const paste=(event:ClipboardEvent<HTMLDivElement>)=>{if(disabled){event.preventDefault();return;}onPaste?.(event);if(event.defaultPrevented)return;event.preventDefault();if(!readOnly)replaceSelection(event.clipboardData.getData(clipboardType)||event.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n'));};
  const drop=(event:DragEvent<HTMLDivElement>)=>{if(disabled){event.preventDefault();return;}onDrop?.(event);if(event.defaultPrevented)return;event.preventDefault();if(!readOnly && !event.dataTransfer.files.length)replaceSelection(event.dataTransfer.getData('text/plain').replace(/\r\n?/g,'\n'));};
  const copy=(event:ClipboardEvent<HTMLDivElement>,cut=false)=>{
   const element=host.current!,range=getMarkdownEditorRange(element);if(!range.inside || range.start===range.end)return;
-  event.preventDefault();event.clipboardData.setData('text/plain',readMarkdownEditor(element).slice(range.start,range.end));if(cut && !locked)replaceSelection('');
+  event.preventDefault();const raw=readMarkdownEditor(element).slice(range.start,range.end);event.clipboardData.setData('text/plain',raw);event.clipboardData.setData(clipboardType,raw);if(cut && !locked)replaceSelection('');
  };
- return <div {...aria} ref={host} className={`markdown-editor ${className ?? ''}`} data-markdown-editor="true" data-empty={value.length===0} data-placeholder={placeholder} role="textbox" aria-multiline="true" aria-disabled={disabled} aria-readonly={readOnly} contentEditable={!locked} suppressContentEditableWarning spellCheck tabIndex={disabled?-1:0} onBlur={onBlur} onPointerDown={event=>{
+ return <div {...aria} ref={host} className={`markdown-editor ${className ?? ''}`} data-markdown-editor="true" data-empty={value.length===0} data-placeholder={placeholder} role="textbox" aria-multiline="true" aria-disabled={disabled} aria-readonly={readOnly} contentEditable={!locked} suppressContentEditableWarning spellCheck={options.spellcheck} tabIndex={disabled?-1:0} onBlur={onBlur} onPointerDown={event=>{
   onPointerDown?.(event);if(disabled || event.defaultPrevented)return;const element=event.target as Element,atom=element.closest<HTMLElement>('[data-markdown-token]');if(!atom || !host.current?.contains(atom))return;
   event.preventDefault();host.current.focus();const range=document.createRange();range.selectNode(atom);const selection=document.getSelection();selection?.removeAllRanges();selection?.addRange(range);
  }} onInput={publish} onCompositionStart={()=>{if(host.current)captureBefore(readMarkdownEditor(host.current),getMarkdownEditorRange(host.current));composing.current=true;}} onCompositionEnd={()=>{composing.current=false;publish();}} onKeyDown={event=>{
@@ -94,8 +92,8 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
   if(editable && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='t' && !event.altKey && !event.shiftKey){event.preventDefault();event.stopPropagation();replaceSelection(emptyTableMarkup(readMarkdownEditor(host.current!)));return;}
   if(event.key==='Enter' && !event.ctrlKey && !event.metaKey){event.preventDefault();replaceSelection('\n');return;}
   if((event.ctrlKey || event.metaKey) && !event.altKey){
-   const key=event.key.toLowerCase(),mark=!event.shiftKey && key==='b'?'**':!event.shiftKey && key==='i'?'*':event.shiftKey && key==='x'?'~~':null;
-   if(mark && editable){event.preventDefault();event.stopPropagation();toggleMark(mark);return;}
+   const key=event.key.toLowerCase(),mark=!event.shiftKey && key==='b'?'strong':!event.shiftKey && key==='i'?'em':event.shiftKey && key==='x'?'strike':!event.shiftKey&&key==='`'?'code':key==='='||event.shiftKey&&(key==='+'||event.code==='Equal')?(event.shiftKey?'sup':'sub'):null;
+   if(mark && editable){event.preventDefault();event.stopPropagation();if(options.formatShortcuts)toggleMark(mark);return;}
    if(key==='u'){event.preventDefault();return;}
   }
   if(event.key!=='Backspace' && event.key!=='Delete')return;

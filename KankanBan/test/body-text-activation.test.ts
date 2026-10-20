@@ -24,7 +24,7 @@ test('idle formatted text press leaves editing inactive and bubbles to the windo
   await act(async()=>text.dispatchEvent(press));
   assert.equal(f.requests,0,'pressing text must wait for click-versus-drag classification');assert.equal(f.presses,1);assert.equal(press.defaultPrevented,true,'idle text must not start a native selection');
   assert.equal(f.host.querySelector<HTMLElement>('.card-body-editor')!.dataset.bodyEditing,'false');assert.equal(f.host.querySelector('[data-visual-editor]')!.getAttribute('contenteditable'),null);assert.ok(f.host.querySelector('.rich-image-flow')===flow);
-  await f.edit(true);assert.equal(bodyTextHit(text),true);await act(async()=>text.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,buttons:1})));assert.equal(f.presses,1,'active text owns its native selection gesture');
+  await f.edit(true);const activeText=f.host.querySelector('strong')!;assert.equal(bodyTextHit(activeText),true);await act(async()=>activeText.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,button:0,buttons:1})));assert.equal(f.presses,1,'active text owns its native selection gesture');
  }finally{await f.close();}
 });
 
