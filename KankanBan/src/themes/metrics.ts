@@ -1,3 +1,4 @@
+import {MONO_FONT_FAMILY} from './font-stacks.ts';
 export type InlineCodeMetric={size:number;family:string;weight:string;letterSpacing:number;left:number;right:number};
 export type ParagraphMetric={size:number;lineHeight:number;family:string;weight:string;strongWeight:string;mono:string;code:InlineCodeMetric;letterSpacing:number;before:number;after:number;left:number;right:number};
 export type TextMetrics={paragraphs:Record<string,ParagraphMetric>;insetX:number;insetY:number;insetBottom:number;taskWidth:number;gap:number};
@@ -8,7 +9,7 @@ export function readTextMetrics(host:HTMLElement):TextMetrics {
   for(const kind of ['p','task','list','h1','h2','h3','blockquote','pre']){
    const tag=kind==='task' || kind==='list'?'p':kind;
    const element=host.ownerDocument.createElement(tag);element.className=`rich-text-paragraph${kind==='task'?' md-task':kind==='list'?' md-list':''}`;element.dataset.mdKind=tag;element.textContent='Mm 字';probe.append(element);const style=getComputedStyle(element),size=number(style.fontSize,tag==='h1'?23:tag==='h2'?19:tag==='h3'?16:tag==='pre'?12:13);
-   const strong=host.ownerDocument.createElement('strong');element.append(strong);const code=host.ownerDocument.createElement('code');element.append(code);const codeStyle=getComputedStyle(code),mono=codeStyle.fontFamily||'Consolas,monospace';
+   const strong=host.ownerDocument.createElement('strong');element.append(strong);const code=host.ownerDocument.createElement('code');element.append(code);const codeStyle=getComputedStyle(code),mono=codeStyle.fontFamily||MONO_FONT_FAMILY;
    metrics[kind]={size,lineHeight:number(style.lineHeight,size*1.6),family:style.fontFamily || getComputedStyle(host).fontFamily,weight:style.fontWeight||'400',strongWeight:getComputedStyle(strong).fontWeight||'600',mono,code:{size:number(codeStyle.fontSize,size),family:mono,weight:codeStyle.fontWeight||style.fontWeight||'400',letterSpacing:number(codeStyle.letterSpacing,number(style.letterSpacing,0)),left:number(codeStyle.paddingLeft,0)+number(codeStyle.borderLeftWidth,0),right:number(codeStyle.paddingRight,0)+number(codeStyle.borderRightWidth,0)},letterSpacing:number(style.letterSpacing,0),before:number(style.marginTop,2)+number(style.paddingTop,0)+number(style.borderTopWidth,0),after:number(style.marginBottom,2)+number(style.paddingBottom,0)+number(style.borderBottomWidth,0),left:number(style.paddingLeft,0)+number(style.borderLeftWidth,0),right:number(style.paddingRight,0)+number(style.borderRightWidth,0)};
    if(kind==='task'){
     const check=host.ownerDocument.createElement('input');check.type='checkbox';check.className='markdown-task-check';element.append(check);const checkStyle=getComputedStyle(check);

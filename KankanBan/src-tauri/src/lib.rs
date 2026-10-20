@@ -19,6 +19,7 @@ use std::sync::Mutex;
 
 use tauri::{Manager, Emitter};
 mod i18n;
+mod automation;
 mod desktop;
 mod snap;
 mod window_chain;
@@ -318,6 +319,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            automation::profile()?;
             if let Some(window) = app.get_webview_window(MAIN_LABEL) {
                 window.set_title(&i18n::text("app.title", &[]))?;
             }
@@ -328,6 +330,7 @@ pub fn run() {
         .manage(mcp_bridge::BridgeState::default())
         .manage(std::sync::Arc::new(extension_service::ExtensionState::default()))
         .invoke_handler(tauri::generate_handler![
+            automation::automation_window_info,
             fs_exists,
             fs_read_file,
             fs_read_dir,

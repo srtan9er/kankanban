@@ -1,4 +1,5 @@
 import {readTextMetrics,type TextMetrics,type ParagraphMetric} from '../themes/metrics.ts';
+import {MONO_FONT_FAMILY} from '../themes/font-stacks.ts';
 import {EditMode} from './edit-mode.ts';
 import {useContext} from 'react';
 import {passedDragThreshold,swallowDragClick} from './pointer-gesture.ts';
@@ -6,7 +7,7 @@ import {objectDragPaper} from './object-drag-paper.ts';
 import {objectToolPlacement} from './object-tool-placement.ts';
 import {createPortal} from 'react-dom';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {prepareWithSegments,measureNaturalWidth,layoutNextLine,type PreparedTextWithSegments,type LayoutCursor} from '@chenglou/pretext';
+import {prepareWithSegments,measureNaturalWidth,layoutNextLine,clearCache,type PreparedTextWithSegments,type LayoutCursor} from '@chenglou/pretext';
 import {prepareRichInline,type PreparedRichInline,type RichInlineItem} from '@chenglou/pretext/rich-inline';
 import {type ImageLayout,type ImagePlacement} from '../core/image-markdown.ts';
 import {parseBodyObjects as parseCardImages,serializeBodyObject as serializeImage,shiftBodyLayer as shiftImageLayer,type BodyObject} from '../core/body-objects.ts';
@@ -45,7 +46,7 @@ function resizeDimensions(start:Geometry,dx:number,dy:number,proportional:boolea
 const floating=(layout:ImageLayout)=>layout==='float' || layout==='overlay' || layout==='underlay';
 const font=(paragraph:Paragraph,segment:Segment,family:string)=>{
  const code=segment.kind==='code'?paragraph.metric?.code:undefined;
- return `${segment.kind!=='image' && segment.italic?'italic ':''}${segment.kind!=='image' && segment.strong?(paragraph.metric?.strongWeight ?? '600'):(code?.weight ?? paragraph.metric?.weight ?? (paragraph.tag.startsWith('h')?'600':'400'))} ${(code?.size ?? paragraph.size)*(segment.kind!=='image' && segment.script ? .75 : 1)}px ${code?.family ?? paragraph.metric?.family ?? (paragraph.tag==='pre' || segment.kind==='code'?'Consolas, monospace':family)}`;
+ return `${segment.kind!=='image' && segment.italic?'italic ':''}${segment.kind!=='image' && segment.strong?(paragraph.metric?.strongWeight ?? '600'):(code?.weight ?? paragraph.metric?.weight ?? (paragraph.tag.startsWith('h')?'600':'400'))} ${(code?.size ?? paragraph.size)*(segment.kind!=='image' && segment.script ? .75 : 1)}px ${code?.family ?? paragraph.metric?.family ?? (paragraph.tag==='pre' || segment.kind==='code'?MONO_FONT_FAMILY:family)}`;
 };
 const inlineSpacing=(paragraph:Paragraph,segment:Segment)=>segment.kind==='code'?paragraph.metric?.code.letterSpacing ?? paragraph.metric?.letterSpacing ?? 0:paragraph.metric?.letterSpacing ?? 0;
 const inlineChrome=(paragraph:Paragraph,segment:Segment)=>segment.kind==='code' && paragraph.metric?paragraph.metric.code.left+paragraph.metric.code.right:0;
@@ -146,6 +147,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
  const preparedCode=useRef(new Map<string,{key:string;prepared:PreparedTextWithSegments}>());
  const [width,setWidth]=useState(320),[family,setFamily]=useState('Inter,"Segoe UI","Microsoft YaHei",sans-serif'),[selectedName,setSelectedName]=useState<string|null>(null),[preview,setPreview]=useState<{index:number;placement:ObjectPlacement}|null>(null),[intrinsic,setIntrinsic]=useState<Record<string,{width:number;height:number}>>({}),[captions,setCaptions]=useState<Record<number,number>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [textMetrics,setTextMetrics]=useState<TextMetrics|null>(null);
+ const [,refreshFontLayout]=useState(0);
  const [readOnlyExpanded,setReadOnlyExpanded]=useState<Set<string>>(()=>new Set());
  const foldBusy=useRef(false);
  const parsed=useMemo(()=>parseCardImages(text,images),[text,images]);
@@ -174,7 +176,9 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false}:
  useLayoutEffect(()=>{
   const element=host.current;if(!element)return;
   const measure=()=>{if(element.clientWidth>0)setWidth(element.clientWidth);const nextMetrics=readTextMetrics(element);setTextMetrics(old=>JSON.stringify(old)===JSON.stringify(nextMetrics)?old:nextMetrics);const actualFamily=getComputedStyle(element).fontFamily;if(actualFamily)setFamily(actualFamily);const changes:Record<number,number>={};for(const [index,frame] of frames.current){const g=currentGeometry.current[index];if(g && !floating(g.layout) && frame.offsetHeight>0)changes[index]=Math.max(0,frame.offsetHeight-g.height);}setCaptions(old=>Object.entries(changes).some(([key,value])=>Math.abs((old[Number(key)] ?? -1)-value)>.5)?{...old,...changes}:old);};
-  measure();document.documentElement.addEventListener('kkb:theme-change',measure);document.fonts?.addEventListener('loadingdone',measure);const observer=new ResizeObserver(measure);observer.observe(element);for(const frame of frames.current.values())observer.observe(frame);return()=>{observer.disconnect();document.documentElement.removeEventListener('kkb:theme-change',measure);document.fonts?.removeEventListener('loadingdone',measure);};
+  // Loaded glyph widths can change while all computed CSS font properties stay identical.
+  const fontsChanged=()=>{clearCache();preparedCache.current.clear();preparedCode.current.clear();measure();refreshFontLayout(version=>version+1);};
+  measure();document.documentElement.addEventListener('kkb:theme-change',fontsChanged);document.fonts?.addEventListener('loadingdone',fontsChanged);const observer=new ResizeObserver(measure);observer.observe(element);for(const frame of frames.current.values())observer.observe(frame);return()=>{observer.disconnect();document.documentElement.removeEventListener('kkb:theme-change',fontsChanged);document.fonts?.removeEventListener('loadingdone',fontsChanged);};
  },[references,preview?.placement.layout]);
  useLayoutEffect(()=>{
   if(!wrap || !host.current)return;const root=host.current;

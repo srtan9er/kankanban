@@ -5,7 +5,7 @@
  --palette-background:#f8faf9; --palette-text:#333d3b; --palette-accent:#3b7179;
  --palette-danger:#b44040; --palette-handle:#7a8584;
  --md-font-family:"Microsoft YaHei UI","PingFang SC","Segoe UI",system-ui,sans-serif;
- --md-mono-family:"Cascadia Code",Consolas,monospace;
+ --md-mono-family:var(--kkb-mono-family);
  --md-font-size:14px; --md-line-height:1.75; --md-paragraph-space:6px;
  --md-h1-size:26px; --md-h2-size:21px; --md-h3-size:17px;
  --md-heading-weight:600; --md-strong-weight:600;

@@ -56,8 +56,14 @@ themes/
 
 Typora 的 CSS 可作为移植参考，但 `#write`、CodeMirror 和菜单 DOM 不同，需要适配选择器；不是原样兼容加载。
 
+## 等宽字体
+
+应用内置 Maple Mono CN v7.9 的完整中文 Regular、Bold 字库，以 WOFF2 随安装包加载，无需联网或安装系统字体。正文代码、原有等宽源码框、Git 差异及扩展配置框共用 `--kkb-mono-family`；正文主题通过 `--md-mono-family:var(--kkb-mono-family)` 接入。比例字体正文不变，自定义主题仍可自行指定字体。
+
+源文件、格式转换和 OFL-1.1 许可见 `src/assets/fonts/maple-mono-cn/README.md`；`public/licenses/maple-mono-cn-OFL.txt` 会随前端构建与安装包分发。尚未编辑过的旧版内置纸间和 LightMind 主题副本会自动更新；用户修改过的主题保留原文件，需要时手动把其 mono 变量改为 `var(--kkb-mono-family)`。
+
 ## LightMind
 
 `lightmind.css` 是本机 Typora LightMind 亮色主题的 KankanBan 移植版：保留原有暖纸色、森林绿、霞鹜文楷字体栈、18px 正文和深海军蓝代码块，并适配卡片、正文、表格与编辑区。主题固定使用亮色派生规则；与其他内置示例一样，首次安装后不覆盖个人修改。
 
-字体沿用原主题的本地回退链，不联网下载。要与 Typora 使用同一字体，请在同一系统中安装原主题使用的 LXGW WenKai（霞鹜文楷）和 JetBrains Mono；缺失时两者会按各自回退链显示。当前没有对应渲染器的 Typora 元素（如 Mermaid、MathJax、CodeMirror 语法高亮）不由 CSS 添加功能。
+正文字体保留原主题的 LXGW WenKai（霞鹜文楷）本地回退链；代码等宽字体统一采用应用内置的 Maple Mono CN。当前没有对应渲染器的 Typora 元素（如 Mermaid、MathJax、CodeMirror 语法高亮）不由 CSS 添加功能。

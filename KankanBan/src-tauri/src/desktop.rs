@@ -74,7 +74,7 @@ pub async fn set_board_view(app: tauri::AppHandle, window: tauri::WebviewWindow,
     }).await
 }
 
-fn app_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> { app.path().app_data_dir().map_err(|e| e.to_string()) }
+fn app_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> { crate::automation::data_dir(app) }
 /// The directory picker is read-only; selection does not change the active workspace.
 #[tauri::command]
 pub async fn choose_workspace_folder(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<Option<String>, String> {
@@ -96,6 +96,7 @@ pub async fn select_workspace(app: tauri::AppHandle, window: tauri::WebviewWindo
     let path = match path { Some(value) => PathBuf::from(value.trim()), None => { let value=base.join("workspace");fs::create_dir_all(&value).map_err(|e|e.to_string())?;value } };
     if !path.is_absolute() || !path.is_dir() { return Err(crate::i18n::text("native/desktop.text002", &[]).into()); }
     let path = path.canonicalize().map_err(|e| e.to_string())?;
+    crate::automation::check_workspace(&path)?;
     if check_only.unwrap_or(false) {return Ok(());}
     let base = app_dir(&app)?;
     let tmp = base.join("workspace-path.tmp");
@@ -128,6 +129,7 @@ pub fn root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     if let Some(root) = stored.as_ref() { return Ok(root.clone()); }
     let base = app_dir(app)?; fs::create_dir_all(&base).map_err(|e| e.to_string())?;
     let root = fs::read_to_string(base.join("workspace-path.txt")).ok().map(|s| PathBuf::from(s.trim())).unwrap_or_else(|| base.join("workspace"));
+    crate::automation::check_workspace(&root)?;
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let data = root.join(".kkb");

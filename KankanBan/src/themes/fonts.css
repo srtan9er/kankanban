@@ -1,0 +1,21 @@
+/* Maple Mono CN v7.9, SIL Open Font License 1.1. See assets/fonts/maple-mono-cn/. */
+@font-face {
+ font-family:"Maple Mono CN";
+ src:url("../assets/fonts/maple-mono-cn/MapleMono-CN-Regular.woff2") format("woff2");
+ font-style:normal;
+ font-weight:400;
+ font-display:swap;
+}
+@font-face {
+ font-family:"Maple Mono CN";
+ src:url("../assets/fonts/maple-mono-cn/MapleMono-CN-Bold.woff2") format("woff2");
+ font-style:normal;
+ font-weight:700;
+ font-display:swap;
+}
+:root {
+ --kkb-mono-family:"Maple Mono CN", "Maple Mono NF CN", "Maple Mono", monospace;
+}
+:where(code,pre,kbd,samp,tt) {
+ font-family:var(--md-mono-family,var(--kkb-mono-family));
+}

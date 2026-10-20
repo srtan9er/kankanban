@@ -3,7 +3,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {attachScrollMemory,ScrollPositions} from '../src/webview/scroll-memory.ts';
 Object.assign(globalThis,{MutationObserver:window.MutationObserver,requestAnimationFrame:(callback:(time:number)=>void)=>setTimeout(()=>callback(0),0),cancelAnimationFrame:(id:ReturnType<typeof setTimeout>)=>clearTimeout(id)});
-const tick=()=>new Promise(resolve=>setTimeout(resolve,15));
+// A mutation schedules restoration in RAF. A 15ms deadline may expire before
+// that newly queued frame on a busy worker; drain frames instead of guessing.
+const tick=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
 function fixture(){const root=document.createElement('div');root.setAttribute('data-scroll-owner','card:A');const area=document.createElement('div');area.className='preview';root.append(area);document.body.append(root);let visible=true;Object.defineProperties(area,{clientWidth:{get:()=>visible?200:0},clientHeight:{get:()=>visible?100:0}});return {root,area,hide:()=>visible=false,show:()=>visible=true,close:()=>root.remove()};}
 test('scroll positions have bounded memory and independent keys',()=>{const cache=new ScrollPositions();cache.set('window:A',{left:20,top:100});cache.set('window:B',{left:0,top:5});assert.equal(cache.get('window:A')?.top,100);assert.equal(cache.get('window:B')?.top,5);for(let i=0;i<600;i++)cache.set(String(i),{left:0,top:i});assert.equal(cache.entries().length,512);});
 test('returning to a card restores both axes without affecting another card or window',async()=>{

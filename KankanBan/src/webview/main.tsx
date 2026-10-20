@@ -15,6 +15,7 @@ import { WorkspaceApp } from './WorkspaceApp.tsx';
 import { connectDesktop } from './desktop.ts';
 import { invoke } from '@tauri-apps/api/core';
 import {tutorialAssetInputs} from '../tutorial/assets.ts';
+import '../themes/fonts.css';
 import './platte.css';
 import './prototype.css';
 import './workspace.css';

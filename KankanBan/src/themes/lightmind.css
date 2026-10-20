@@ -2,7 +2,7 @@
  * LightMind for KankanBan.
  * Ported from the user's local Typora themes/lightmind.css.
  * Source SHA-256: B34814F67B28CDA7D802E16A50734F79473E65CCE08941D90A73AB5CF059C2D7.
- * Warm paper, forest green and the original local font fallback chains.
+ * Warm paper, forest green, local body fonts and the shared Maple Mono code font.
  * Only selectors for supported KankanBan elements are included. Object coordinates,
  * card geometry, native resize grips and floating tool placement remain app-owned.
  */
@@ -46,7 +46,7 @@
   --shadow:0 2px 10px rgba(44,58,50,.08),0 1px 3px rgba(44,58,50,.05);
   --shadow-lg:0 6px 24px rgba(44,58,50,.12),0 2px 6px rgba(44,58,50,.06);
   --font-body:"LXGW WenKai","LXGW WenKai Screen","霞鹜文楷","Noto Serif CJK SC","Source Han Serif CN","PingFang SC","Microsoft YaHei",system-ui,serif;
-  --font-mono:"JetBrains Mono","JetBrainsMono NF","Fira Code","Cascadia Code","SF Mono",Consolas,"Courier New","LXGW WenKai","LXGW WenKai Screen","霞鹜文楷","Noto Serif CJK SC","PingFang SC",monospace;
+  --font-mono:var(--kkb-mono-family);
   --font-heading:"LXGW WenKai","LXGW WenKai Screen","霞鹜文楷","Noto Serif CJK SC","PingFang SC",system-ui,serif;
 
   /* Semantic card kinds use LightMind's paper, important-alert and tip colors. */

@@ -964,7 +964,7 @@
     "c1_paletteTitle": "调色盘与日夜派生",
     "c1_paletteBody": "八个基础变量对应用途：\n\n```css\n:root {\n  --palette-card: #fff4b8;\n  --palette-prefab: #ddd3ef;\n  --palette-instance: #daf0d8;\n  --palette-background: #f7f5ef;\n  --palette-text: #252c2a;\n  --palette-accent: #32746b;\n  --palette-danger: #b53e42;\n  --palette-handle: #858c89;\n}\n```\n\n普通卡、预制体、实例分别取前三色；背景、文字、强调、危险和中性控件由后五色提供。边框从卡片色加深，悬浮、选中、弱化文字等由变量派生。允许额外颜色，也可覆盖派生变量；完整来源在 `src/webview/platte.css`。\n\n暗色需要分别设置背景、文字和功能色，再检查对比：\n\n```css\n:root[data-theme=\"dark\"] {\n  --palette-card: #303a35;\n  --palette-prefab: #3e354a;\n  --palette-instance: #2b4437;\n  --palette-background: #202723;\n  --palette-text: #e3ece6;\n  --palette-accent: #94d2bb;\n  --palette-danger: #ff9696;\n  --palette-handle: #a0ada5;\n}\n```\n\n深浅模式会改变派生颜色的混合方向。若覆盖派生色，也要分别检查两种模式的正文、边框、按钮、选中和错误状态。上述两套数值仅作起点。",
     "c1_typographyTitle": "正文变量与组件选择器",
-    "c1_typographyBody": "## 常用排版变量\n```css\n:root {\n  --md-font-family: \"Microsoft YaHei UI\", sans-serif;\n  --md-mono-family: Consolas, monospace;\n  --md-font-size: 16px;\n  --md-line-height: 1.8;\n  --md-paragraph-space: 8px;\n  --md-h1-size: 28px;\n  --md-h2-size: 22px;\n  --md-h3-size: 18px;\n  --md-inset-x: 24px;\n  --md-inset-y: 18px;\n}\n```\n\n上下留白还可用 `--md-inset-top`、`--md-inset-bottom` 分别覆盖；缺省回退到 `--md-inset-y`。文字留白不改写图片、表格、涂鸦的保存坐标。完整缺省值见 `src/themes/defaults.css`。\n\n## 组件入口\n- `.manager-shell`：管理器；`.proto-note`：卡片窗口。\n- `.task-card`：子卡预览；`.kkb-markdown`：正文。\n- `.markdown-editor`：正文编辑区；`.git-panel`：Git 扩展。\n- 正文块的 `data-md-kind` 可细分内容类型。\n\n```css\n.kkb-markdown blockquote {\n  border-left-style: double;\n}\n```\n\n主题可以修改实际 DOM 样式，但不应改变窗口拖动、树关系或保存逻辑。自由图片绕排依赖文字测量，不要对行元素使用改变坐标系的 transform 或自行绝对定位。",
+    "c1_typographyBody": "## 常用排版变量\n```css\n:root {\n  --md-font-family: \"Microsoft YaHei UI\", sans-serif;\n  --md-mono-family: var(--kkb-mono-family);\n  --md-font-size: 16px;\n  --md-line-height: 1.8;\n  --md-paragraph-space: 8px;\n  --md-h1-size: 28px;\n  --md-h2-size: 22px;\n  --md-h3-size: 18px;\n  --md-inset-x: 24px;\n  --md-inset-y: 18px;\n}\n```\n\n上下留白还可用 `--md-inset-top`、`--md-inset-bottom` 分别覆盖；缺省回退到 `--md-inset-y`。文字留白不改写图片、表格、涂鸦的保存坐标。完整缺省值见 `src/themes/defaults.css`。\n\n## 组件入口\n- `.manager-shell`：管理器；`.proto-note`：卡片窗口。\n- `.task-card`：子卡预览；`.kkb-markdown`：正文。\n- `.markdown-editor`：正文编辑区；`.git-panel`：Git 扩展。\n- 正文块的 `data-md-kind` 可细分内容类型。\n\n```css\n.kkb-markdown blockquote {\n  border-left-style: double;\n}\n```\n\n主题可以修改实际 DOM 样式，但不应改变窗口拖动、树关系或保存逻辑。自由图片绕排依赖文字测量，不要对行元素使用改变坐标系的 transform 或自行绝对定位。",
     "c1_resourcesTitle": "本地资源与加载限制",
     "c1_resourcesBody": "支持普通 CSS、伪元素、媒体查询、`@font-face` 和本地 `@import`。导入会保留媒体、layer、supports 条件；字体和图片路径相对于引用它们的 CSS 文件。\n\n```css\n@import \"parts/reading.css\";\n@font-face {\n  font-family: \"MyBody\";\n  src: url(\"fonts/body.woff2\") format(\"woff2\");\n}\n:root { --md-font-family: \"MyBody\", sans-serif; }\n```\n\n- 导入及资源必须位于主题根目录内，不加载远程 URL。\n- 字体支持 woff、woff2、ttf、otf；图片支持 png、jpg、gif、webp。\n- 单个 CSS 最多 1 MiB，单资源最多 8 MiB，总加载预算 32 MiB。\n- 循环导入或无效 CSS 会报错，并保留之前的有效主题。\n\nTypora 主题需要适配选择器，`#write`、CodeMirror 等不能原样套用。CSS 也不会补上应用尚未实现的公式或图表渲染器。移植时同时核对字体授权与资源分发许可。",
     "c1_checkTitle": "预览样张与检查清单",
@@ -1333,5 +1333,26 @@
     "formatBold": "粗体（Ctrl+B）",
     "formatItalic": "斜体（Ctrl+I）",
     "formatStrike": "删除线（Ctrl+Shift+X）"
+  },
+  "automation": {
+    "arguments": "用法：npm run test:desktop -- --app 安装目录/KankanBan.exe [--doctor] [--scenario all|multiwindow|snap|chain|workspace]。不支持连接日常工作区或已有进程。",
+    "profileInvalid": "自动化测试档案无效，或工作区超出隔离测试目录。",
+    "disabled": "当前实例未启用隔离自动化测试。",
+    "unsupported": "此程序不支持隔离测试，请先安装包含自动化入口的新候选版本。旧安装包不会启动。",
+    "windowsOnly": "原生桌面测试仅支持 Windows。",
+    "timeout": "等待测试条件超时：{arg0}",
+    "nativeError": "原生输入失败：{arg0}",
+    "failed": "桌面测试失败，报告保存在：{arg0}",
+    "passed": "桌面测试通过，报告保存在：{arg0}",
+    "doctor": "隔离测试启动检查通过；尚未启动桌面应用。",
+    "scenarioMulti": "同一卡片双窗口与内容同步",
+    "scenarioSnap": "真实拖动吸附",
+    "scenarioChain": "窗口链逐节跟随与停手收敛",
+    "scenarioWorkspace": "通过工作区菜单切换并恢复",
+    "step": "正在执行：{arg0}",
+    "notReady": "桌面测试尚未完成，请检查报告中的失败项。",
+    "focusLost": "目标窗口失去焦点或不属于测试进程，已停止输入。",
+    "missingBinary": "请指定存在的 Windows 安装版程序路径。",
+    "cancelled": "用户已中止桌面测试。"
   }
 }

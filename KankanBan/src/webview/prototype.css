@@ -278,7 +278,7 @@ html, .proto-note {
   color: var(--palette-text-tint-10);
 }
 .proto-note .preview code {
-  font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  font-family:var(--md-mono-family,var(--kkb-mono-family));
   font-size: 12px;
   background: var(--palette-handle-shade-100-alpha-7);
   padding: .05em .3em;

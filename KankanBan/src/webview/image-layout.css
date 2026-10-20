@@ -23,7 +23,7 @@
 .markdown-table th { font-weight:600; }
 #root .markdown-task-check { appearance:auto; display:inline-block; flex:none; width:14px; height:14px; min-width:14px; margin:0 6px 0 0; padding:0; vertical-align:middle; accent-color:var(--palette-accent); cursor:pointer; position:relative; z-index:1; }
 #root .markdown-task-check:disabled { cursor:default; }
-.rich-image-body code { font:inherit; font-family:Consolas,monospace; background:var(--hover); padding:0; }
+.rich-image-body code { font:inherit; font-family:var(--md-mono-family,var(--kkb-mono-family)); background:var(--hover); padding:0; }
 .rich-image-body a { color:var(--palette-accent); }
 .rich-flow-paragraph { margin:0!important; padding:0!important; border:0!important; z-index:auto; }
 .rich-flow-line { display:flex; align-items:center; position:absolute; white-space:nowrap; overflow:visible; }
