@@ -34,14 +34,14 @@ test('malformed persisted options are normalized field by field',()=>{
 });
 
 test('code fence and caret preferences default on, validate booleans and persist disabled choices',async()=>{
-  for(const field of ['revealCodeFences','autoCloseCodeFences','followCaret','mergeAdjacentFormatting'] as const){
+  for(const field of ['revealCodeFences','autoCloseCodeFences','autoContinueBlocks','followCaret','mergeAdjacentFormatting'] as const){
     assert.equal(markdownEditorOptions(undefined)[field],true);
     assert.equal(markdownEditorOptions({[field]:'false'})[field],true);
     assert.equal(markdownEditorOptions({[field]:false})[field],false);
   }
   const disk=createMemoryFs(),buffer=createBufferedFs();
   const c=new WorkspaceController(openSession('/fences',{ops:buffer.ops}),emptyViewState(),buffer,toAsync(disk.ops));
-  const options={revealCodeFences:false,autoCloseCodeFences:false,followCaret:false};
+  const options={revealCodeFences:false,autoCloseCodeFences:false,autoContinueBlocks:false,followCaret:false};
   await c.execute({kind:'markdown-editor-options',options});
   assert.deepEqual(readViewState('/fences',disk.ops).markdownEditor,{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,...options});
 });

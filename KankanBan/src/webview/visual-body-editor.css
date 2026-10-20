@@ -1,2 +1,9 @@
 /* Reading and editing share RichImageBody's typography, geometry and object DOM. */
 .visual-body-editor { position:relative; outline:none; }
+/* The pseudo-element has no source text or selectable DOM node. */
+.visual-body-editor[data-visual-caret-visible="true"] { caret-color:transparent; }
+.visual-body-editor[data-visual-caret-visible="true"]::after { content:""; position:absolute; left:var(--visual-caret-x); top:var(--visual-caret-y); width:1.5px; height:var(--visual-caret-height); background:var(--md-caret-color,var(--visual-caret-color,var(--md-text,var(--text,currentColor)))); pointer-events:none; z-index:3; animation:visual-caret-a 1s step-end infinite; }
+.visual-body-editor[data-visual-caret-pulse="b"]::after { animation-name:visual-caret-b; }
+@keyframes visual-caret-a { 0%,100% { opacity:1; } 50% { opacity:0; } }
+@keyframes visual-caret-b { 0%,100% { opacity:1; } 50% { opacity:0; } }
+@media (prefers-reduced-motion:reduce) { .visual-body-editor[data-visual-caret-visible="true"]::after { animation:none; } }

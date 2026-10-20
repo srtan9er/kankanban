@@ -16,8 +16,8 @@ test('editor settings expose all choices, send partial preferences and reset wit
     await act(async()=>render());
     assert.equal(host.querySelector('h3')?.textContent,uiText('markdownEditor.title'));
     assert.equal(host.querySelectorAll('select').length,4);
-    assert.equal(host.querySelectorAll('input[type=checkbox]').length,7);
-    for(const field of ['revealCodeFences','autoCloseCodeFences','followCaret','mergeAdjacentFormatting'] as const){
+    assert.equal(host.querySelectorAll('input[type=checkbox]').length,8);
+    for(const field of ['revealCodeFences','autoCloseCodeFences','autoContinueBlocks','followCaret','mergeAdjacentFormatting'] as const){
       const label=[...host.querySelectorAll('label')].find(item=>item.textContent===uiText(`markdownEditor.${field}`));
       const input=label?.querySelector('input');assert.ok(input);assert.equal(input.checked,true);
       await act(async()=>input.click());

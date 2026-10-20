@@ -3,7 +3,7 @@ import {Fragment} from 'prosemirror-model';
 import {parseBodyObjects} from '../core/body-objects.ts';
 import {inlineText,type InlineSourceMark} from '../core/markdown-syntax.ts';
 import {parseRichBody,richBodySchema,richBodySerializer,sourceToVisualPosition} from './rich-editor-model.ts';
-import {hiddenMarkdownBackspace} from './markdown-hidden-backspace.ts';
+import {hiddenMarkdownBackspace,listMarkdownBackspace,markdownListPrefixLength} from './markdown-hidden-backspace.ts';
 import {markdownFencedRanges} from './markdown-syntax-reveal.ts';
 
 export type FormattedRange={start:number;end:number;backward:boolean;inside:boolean};
@@ -44,7 +44,7 @@ function emptyCaretAnchor(root:HTMLElement,source:string,target:number,all:Unit[
   // Read the real theme's normal paragraph typography, including custom p rules.
   // The probe stays outside the text flow and is removed before returning.
   const probe=root.ownerDocument.createElement('p');probe.className='rich-text-paragraph rich-text-inset';probe.dataset.mdKind='p';probe.style.cssText='position:absolute;visibility:hidden;pointer-events:none';body.append(probe);font=getComputedStyle(probe);
-  const values={fontFamily:font.fontFamily,fontSize:font.fontSize,fontWeight:font.fontWeight,fontStyle:font.fontStyle,letterSpacing:font.letterSpacing,lineHeight:font.lineHeight,marginTop:font.marginTop,borderTopWidth:font.borderTopWidth,paddingTop:font.paddingTop};probe.remove();
+  const values={fontFamily:font.fontFamily,fontSize:font.fontSize,fontWeight:font.fontWeight,fontStyle:font.fontStyle,letterSpacing:font.letterSpacing,color:font.color,lineHeight:font.lineHeight,marginTop:font.marginTop,borderTopWidth:font.borderTopWidth,paddingTop:font.paddingTop};probe.remove();
   font=values as CSSStyleDeclaration;
   if(explicit)y=explicit.getBoundingClientRect().top;
   else if(trailingLine||source.slice(0,target).includes('\n')&&lastLine.length){
@@ -57,16 +57,16 @@ function emptyCaretAnchor(root:HTMLElement,source:string,target:number,all:Unit[
   anchor=root.ownerDocument.createElement('span');anchor.dataset.editorCaretAnchor='true';anchor.textContent='\u200b';
   // DOM order must match source order as well: otherwise selecting two empty-line endpoints omits the real text between them.
   const first=all[0],next=all.find(unit=>unit.start>target);
-  if(first&&target<=first.start)root.prepend(anchor);
+  if(emptyUnit)emptyUnit.element.append(anchor);
+  else if(first&&target<=first.start)root.prepend(anchor);
   else if(target>=source.length)root.append(anchor);
-  else if(emptyUnit)emptyUnit.element.append(anchor);
   else if(next)(next.element.closest('[data-md-kind]')??next.element).before(anchor);
   else root.append(anchor);
  }
  anchor.style.cssText='position:absolute;display:block;width:0;overflow:visible;pointer-events:none;white-space:pre';
  const container=anchor.offsetParent instanceof HTMLElement?anchor.offsetParent:root,containerBox=container===root?rootBox:container.getBoundingClientRect();
  anchor.style.left=`${x-containerBox.left-container.clientLeft+container.scrollLeft}px`;anchor.style.top=`${y-containerBox.top-container.clientTop+container.scrollTop}px`;anchor.style.height=`${height}px`;anchor.style.lineHeight=`${height}px`;
- for(const key of ['fontFamily','fontSize','fontWeight','fontStyle','letterSpacing'] as const)anchor.style[key]=font[key];
+ for(const key of ['fontFamily','fontSize','fontWeight','fontStyle','letterSpacing','color'] as const)anchor.style[key]=font[key];
  anchor.dataset.sourceStart=String(target);anchor.dataset.sourceEnd=String(target);return {node:anchor.firstChild!,offset:0};
 }
 export function formattedPointAtOffset(root:HTMLElement,source:string,offset:number,bias=1):FormattedPoint{
@@ -108,7 +108,35 @@ export function setFormattedDOMRange(root:HTMLElement,source:string,range:Format
  }else if(selection?.setBaseAndExtent){if(range.backward)selection.setBaseAndExtent(last.node,last.offset,first.node,first.offset);else selection.setBaseAndExtent(first.node,first.offset,last.node,last.offset);}else if(selection){const dom=root.ownerDocument.createRange();dom.setStart(first.node,first.offset);dom.setEnd(last.node,last.offset);selection.removeAllRanges();selection.addRange(dom);}return formattedSnapshot(root);
 }
 export function formattedCaretRect(root:HTMLElement,source:string,offset:number):DOMRect|null{
- const point=formattedPointAtOffset(root,source,offset),range=root.ownerDocument.createRange();try{range.setStart(point.node,point.offset);range.collapse(true);const rect=range.getBoundingClientRect?.();if(rect&&rect.height>0)return rect;const element=point.node.nodeType===1?point.node as Element:point.node.parentElement!,box=element.getBoundingClientRect(),Rect=root.ownerDocument.defaultView!.DOMRect;return new Rect(box.left,box.top,0,box.height||20.8);}catch{return null;}
+ const point=formattedPointAtOffset(root,source,offset),range=root.ownerDocument.createRange(),Rect=root.ownerDocument.defaultView!.DOMRect;
+ const usable=(rect:DOMRect|undefined):rect is DOMRect=>!!rect&&[rect.left,rect.top,rect.width,rect.height].every(Number.isFinite)&&rect.height>0;
+ const measured=(candidate:Range,last=false):DOMRect|null=>{
+  const clients=[...(candidate.getClientRects?.()??[])].filter(usable),rect=last?clients.at(-1):clients[0];if(rect)return rect;
+  const box=candidate.getBoundingClientRect?.();return usable(box)?box:null;
+ };
+ // A whole grapheme supplies a real painted edge; an element's box cannot locate
+ // a caret inside its text, especially after merging two source lines.
+ const glyph=(node:Node,index:number,after:boolean):DOMRect|null=>{
+  const text=node.textContent??'',parts=[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text)];
+  const part=after?parts.findLast(item=>item.index+item.segment.length<=index):parts.find(item=>item.index+item.segment.length>index);if(!part)return null;
+  const probe=root.ownerDocument.createRange();probe.setStart(node,part.index);probe.setEnd(node,part.index+part.segment.length);const box=measured(probe,after);if(!box)return null;
+  const rtl=getComputedStyle(node.parentElement!).direction==='rtl',x=after!==rtl?box.right:box.left;return new Rect(x,box.top,0,box.height);
+ };
+ try{
+  range.setStart(point.node,point.offset);range.collapse(true);const native=measured(range);if(native)return native;
+  const element=point.node.nodeType===1?point.node as HTMLElement:point.node.parentElement!,anchor=element.closest<HTMLElement>('[data-editor-caret-anchor]');
+  if(anchor){const box=anchor.getBoundingClientRect();return usable(box)?new Rect(box.left,box.top,0,box.height):null;}
+  if(point.node.nodeType!==3)return null;
+  const direct=glyph(point.node,point.offset,false)??glyph(point.node,point.offset,true);if(direct)return direct;
+  // At a source/format fragment boundary either neighboring glyph may have a
+  // measurable edge. Stay on the same rendered line/block and stop at atoms.
+  const scope=element.closest('.rich-flow-line,[data-md-kind]')??root,all=units(root).filter(unit=>scope.contains(unit.element)&&!unit.element.hasAttribute('data-editor-caret-anchor'));
+  const nodes:(Node|null)[]=[];for(const unit of all){if(unit.atomic){nodes.push(null);continue;}const walker=root.ownerDocument.createTreeWalker(unit.element,4);let node:Node|null;while((node=walker.nextNode()))nodes.push(node);}
+  const index=nodes.indexOf(point.node),previous=nodes[index-1],next=nodes[index+1];
+  if(point.offset===0&&previous){const box=glyph(previous,previous.textContent?.length??0,true);if(box)return box;}
+  if(point.offset===(point.node.textContent?.length??0)&&next)return glyph(next,0,false);
+  return null;
+ }catch{return null;}
 }
 export const formattedRangeIncludesSyntax=(root:HTMLElement,range:FormattedRange):boolean=>units(root).some(unit=>unit.element.closest('[data-markdown-syntax]')&&unit.start<range.end&&unit.end>range.start);
 export function replaceFormattedSource(source:string,range:FormattedRange,inserted:string,cleanup=true):{value:string;range:FormattedRange}{
@@ -127,6 +155,17 @@ export function replaceFormattedSource(source:string,range:FormattedRange,insert
 export function deleteFormattedSource(root:HTMLElement,source:string,range:FormattedRange,backward:boolean,unwrapHidden=false):{value:string;range:FormattedRange;hiddenUnwrapped?:boolean}{
  if(range.start!==range.end)return replaceFormattedSource(source,range,'',!formattedRangeIncludesSyntax(root,range));
  const at=range.start,spans:{start:number;end:number}[]=[];
+ if(backward){
+  let result=listMarkdownBackspace(source,at);
+  if(!result&&unwrapHidden){
+   const from=at===0?0:source.lastIndexOf('\n',at-1)+1,newline=source.indexOf('\n',at),end=newline<0?source.length:newline,prefix=markdownListPrefixLength(source.slice(from,end).replace(/\r$/,'')),boundary=from+prefix;
+   // Hidden inline openers can place the first visible glyph after the raw list
+   // prefix. Clear the outer list first while retaining those inner wrappers.
+   const first=units(root).find(unit=>!unit.atomic&&!unit.element.hasAttribute('data-editor-caret-anchor')&&!unit.element.closest('[data-markdown-syntax]')&&unit.start>=boundary&&unit.start<end);
+   if(prefix&&at>boundary&&first?.offsets[0]===at&&!formattedRangeIncludesSyntax(root,{...range,start:boundary,end:at})){const unwrapped=listMarkdownBackspace(source,boundary);if(unwrapped)result={value:unwrapped.value,offset:at-prefix};}
+  }
+  if(result)return {value:result.value,range:{...range,start:result.offset,end:result.offset},hiddenUnwrapped:true};
+ }
  if(unwrapHidden&&backward){
   const from=at===0?0:source.lastIndexOf('\n',at-1)+1,newline=source.indexOf('\n',at),end=newline<0?source.length:newline;
   if(!formattedRangeIncludesSyntax(root,{...range,start:from,end})){const result=hiddenMarkdownBackspace(source,at);if(result)return {value:result.value,range:{...range,start:result.offset,end:result.offset},hiddenUnwrapped:true};}

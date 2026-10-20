@@ -31,6 +31,8 @@ export function MarkdownEditorSettings({options,send,disabled=false}:{options:Re
       <label className="markdown-editor-check"><input type="checkbox" checked={options.revealCodeFences} onChange={event=>update({revealCodeFences:event.target.checked})}/>{uiText('markdownEditor.revealCodeFences')}</label>
       <p>{uiText('markdownEditor.codeFencesHelp')}</p>
       <label className="markdown-editor-check"><input type="checkbox" checked={options.autoCloseCodeFences} onChange={event=>update({autoCloseCodeFences:event.target.checked})}/>{uiText('markdownEditor.autoCloseCodeFences')}</label>
+      <label className="markdown-editor-check"><input type="checkbox" checked={options.autoContinueBlocks} onChange={event=>update({autoContinueBlocks:event.target.checked})}/>{uiText('markdownEditor.autoContinueBlocks')}</label>
+      <p>{uiText('markdownEditor.continueBlocksHelp')}</p>
       <label className="markdown-editor-check"><input type="checkbox" checked={options.followCaret} onChange={event=>update({followCaret:event.target.checked})}/>{uiText('markdownEditor.followCaret')}</label>
       <label className="markdown-editor-option">{uiText('markdownEditor.indentSize')}
         <select value={options.indentSize} onChange={event=>update({indentSize:Number(event.target.value) as MarkdownEditorOptions['indentSize']})}>
