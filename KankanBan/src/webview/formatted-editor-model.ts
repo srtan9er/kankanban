@@ -35,11 +35,30 @@ function emptyCaretAnchor(root:HTMLElement,source:string,target:number,all:Unit[
  const blocks=[...root.querySelectorAll<HTMLElement>('[data-md-kind],.paragraph-gap,.body-placeholder')].filter(element=>!excluded(element,root));
  const placeholder=root.querySelector<HTMLElement>('.body-placeholder'),lastLine=source.slice(source.lastIndexOf('\n',Math.max(0,target-1))+1,target),trailingLine=target>0&&source[target-1]==='\n';
  const emptyBlock=!trailingLine?blocks.filter(element=>!element.textContent?.replace(/\u200b/g,'').trim()).at(-1):undefined;
- const explicit=emptyUnit?.element??(source.length===0?placeholder:emptyBlock);
+ const explicit=emptyUnit?.element??(source.length===0?(placeholder?.querySelector<HTMLElement>('[data-md-kind="p"]')??placeholder):emptyBlock);
  const insetX=cssNumber(bodyStyle.getPropertyValue('--md-inset-x'),16),insetY=cssNumber(bodyStyle.getPropertyValue('--md-inset-top'),cssNumber(bodyStyle.getPropertyValue('--md-inset-y'),12));
  let font:CSSStyleDeclaration,x=bodyBox.left+insetX,y=bodyBox.top+insetY;
- if(explicit&&!explicit.classList.contains('paragraph-gap')){
-  font=getComputedStyle(explicit);const box=explicit.getBoundingClientRect();x=box.left+cssNumber(font.borderLeftWidth)+cssNumber(font.paddingLeft);y=box.top+cssNumber(font.borderTopWidth)+cssNumber(font.paddingTop);
+ if(explicit&&(!explicit.classList.contains('paragraph-gap')||explicit.hasAttribute('data-md-kind'))){
+  font=getComputedStyle(explicit);
+  const frame=explicit.closest<HTMLElement>('.rich-flow-line')??explicit.closest<HTMLElement>('[data-md-kind]')??explicit,box=frame.getBoundingClientRect(),frameStyle=getComputedStyle(frame);
+  x=box.left+cssNumber(frameStyle.borderLeftWidth)+cssNumber(frameStyle.paddingLeft);y=box.top+cssNumber(frameStyle.borderTopWidth)+cssNumber(frameStyle.paddingTop);
+  if(frame!==explicit){
+   const inlineBox=explicit.getBoundingClientRect();
+   if(inlineBox.height>0){x=inlineBox.left+cssNumber(font.borderLeftWidth)+cssNumber(font.paddingLeft);y=inlineBox.top+cssNumber(font.borderTopWidth)+cssNumber(font.paddingTop);}
+   else{
+    // Empty inline nodes can have a zero rectangle. Retain preceding list/checkbox
+    // chrome, but never substitute the body origin for this line's content box.
+    let branch:Element|null=explicit,edge:number|undefined;
+    while(branch&&branch!==frame&&edge===undefined){
+     for(let previous=branch.previousElementSibling;previous;previous=previous.previousElementSibling){
+      if(previous.matches('[data-editor-caret-anchor],button,[aria-hidden="true"],.image-placement'))continue;
+      const previousBox=previous.getBoundingClientRect();if(previousBox.width>0&&previousBox.height>0){edge=previousBox.right+cssNumber(getComputedStyle(previous).marginRight);break;}
+     }
+     branch=branch.parentElement;
+    }
+    if(edge!==undefined)x=edge;
+   }
+  }
  }else{
   // Read the real theme's normal paragraph typography, including custom p rules.
   // The probe stays outside the text flow and is removed before returning.

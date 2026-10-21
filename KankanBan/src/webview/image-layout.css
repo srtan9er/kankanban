@@ -6,6 +6,8 @@
 .rich-image-flow { position:relative; }
 .rich-image-body.has-free-images .rich-image-flow { position:static; }
 .rich-text-paragraph { margin:2px 0; position:relative; z-index:auto; }
+/* The minimum is a content line; padding and borders must remain outside it. */
+.rich-image-body .rich-text-paragraph { box-sizing:content-box; min-height:1lh; }
 .rich-image-text,.rich-code-flow .rich-flow-line > span { position:relative; z-index:1; }
 .rich-text-paragraph > span:first-child:not([data-source-start]):not(.image-placement) { position:relative; z-index:1; }
 .rich-image-body h1,.rich-image-body h2,.rich-image-body h3 { font-weight:600; margin:8px 0 4px; }

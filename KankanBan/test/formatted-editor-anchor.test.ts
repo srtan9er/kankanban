@@ -25,6 +25,30 @@ test('an empty mapped code caret inherits its own themed text color',()=>{
  const f=fixture('<div class="rich-image-body" style="color:rgb(10, 20, 30)"><pre data-md-kind="pre" style="color:rgb(220, 230, 240);font-size:14px;line-height:24px"><span data-source-start="4" data-source-end="4" style="color:rgb(220, 230, 240);font-size:14px;line-height:24px"></span></pre></div>');
  try{formattedPointAtOffset(f.root,'```\n```',4);assert.equal(anchor(f.root).parentElement,f.root.querySelector('[data-source-start="4"]'));assert.equal(anchor(f.root).style.color,'rgb(220, 230, 240)');}finally{f.close();}
 });
+
+test('a zero-geometry empty code or quote span uses its actual paragraph content origin',()=>{
+ for(const [tag,source,offset,left,top] of [['pre','```\n```',4,13,13],['blockquote','> ',2,15,5]] as const){
+  const f=fixture(`<div class="rich-image-body"><${tag} data-md-kind="${tag}" style="font-size:16px;line-height:24px;padding:${tag==='pre'?'12px':'5px 12px'};border:${tag==='pre'?'1px solid':'0 solid'};border-left-width:${tag==='pre'?'1px':'3px'}"><span data-source-start="${offset}" data-source-end="${offset}" style="font-size:16px;line-height:24px"></span></${tag}></div>`);
+  try{const block=f.root.querySelector(tag)!,span=block.querySelector('span')!;f.boxes.set(block,f.rect(128,80,500,60));f.boxes.set(span,f.rect(0,0,0,0));formattedPointAtOffset(f.root,source,offset);const caret=anchor(f.root);assert.equal(caret.style.left,`${28+left}px`,tag);assert.equal(caret.style.top,`${30+top}px`,tag);assert.equal(caret.style.height,'24px');}finally{f.close();}
+ }
+});
+
+test('a zero-geometry empty flow span starts in its local line, retaining any list marker offset',()=>{
+ for(const marker of [false,true]){
+  const f=fixture(`<div class="rich-image-body"><p class="rich-flow-paragraph" data-md-kind="p"><span class="rich-flow-line" style="line-height:24px">${marker?'<span class="prefix">• </span>':''}<span><span data-source-start="2" data-source-end="2" style="font-size:16px;line-height:24px"></span></span></span></p></div>`);
+  try{const line=f.root.querySelector('.rich-flow-line')!;f.boxes.set(line,f.rect(147,88,420,24));const prefix=f.root.querySelector('.prefix');if(prefix)f.boxes.set(prefix,f.rect(147,88,18,24));formattedPointAtOffset(f.root,'- ',2);const caret=anchor(f.root);assert.equal(caret.style.left,marker?'65px':'47px');assert.equal(caret.style.top,'38px');}finally{f.close();}
+ }
+});
+
+test('an empty task caret includes the checkbox end margin before the first character',()=>{
+ const f=fixture('<div class="rich-image-body"><p data-md-kind="p"><input class="markdown-task-check" type="checkbox" style="margin-right:6px"><span data-source-start="6" data-source-end="6" style="font-size:16px;line-height:24px"></span></p></div>');
+ try{const block=f.root.querySelector('p')!,checkbox=f.root.querySelector('input')!;f.boxes.set(block,f.rect(128,80,500,24));f.boxes.set(checkbox,f.rect(128,80,14,14));formattedPointAtOffset(f.root,'- [ ] ',6);assert.equal(anchor(f.root).style.left,'48px','first character starts at checkbox right edge plus its margin');}finally{f.close();}
+});
+
+test('a measurable empty code row retains its own vertical position below the first row',()=>{
+ const f=fixture('<div class="rich-image-body"><pre data-md-kind="pre" style="font-size:16px;line-height:24px;padding:12px"><span data-source-start="4" data-source-end="6">\n\n</span><span data-source-start="6" data-source-end="6" style="font-size:16px;line-height:24px"></span></pre></div>');
+ try{const block=f.root.querySelector('pre')!,empty=block.lastElementChild!;f.boxes.set(block,f.rect(128,80,500,96));f.boxes.set(empty,f.rect(140,140,0,24));formattedPointAtOffset(f.root,'```\n\n\n```',6);assert.equal(anchor(f.root).style.top,'90px','a valid non-first inline row must not fall back to the block top');}finally{f.close();}
+});
 test('a trailing empty line uses body typography and inset below the last heading without changing flow',()=>{
  const f=fixture('<div class="rich-image-body" style="--md-inset-x:28px;--md-inset-y:18px"><div class="rich-image-flow"><h1 data-md-kind="h1" style="font-size:24px;font-family:TestHeading;line-height:36px;margin-bottom:8px"><span data-source-start="2" data-source-end="7">Title</span></h1></div></div>');
  try{const body=f.root.firstElementChild!,heading=f.root.querySelector('h1')!,text=f.root.querySelector('span')!,flow=f.root.querySelector('.rich-image-flow')!,before=flow.outerHTML;f.boxes.set(body,f.rect(100,50,600,100));f.boxes.set(heading,f.rect(128,72,544,36));f.boxes.set(text,f.rect(128,72,90,36));formattedPointAtOffset(f.root,'# Title\n',8);const caret=anchor(f.root);assert.equal(caret.style.left,'28px');assert.equal(caret.style.top,'66px');assert.equal(caret.style.height,'24px');assert.equal(caret.style.fontFamily,'TestBody');assert.equal(flow.outerHTML,before);const box=formattedCaretRect(f.root,'# Title\n',8)!;assert.equal(box.left,128);assert.equal(box.top,116);assert.equal(box.height,24);}finally{f.close();}
