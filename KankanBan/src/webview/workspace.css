@@ -409,7 +409,7 @@ html.resizing-note #root,html.resizing-note #root *{cursor:nwse-resize!important
 .doodle-body { position:relative; }
 .doodle-toolbar { position:sticky; top:0; z-index:60; height:0; display:flex; justify-content:flex-end; pointer-events:none; }
 .doodle-toolbar > .ink-pill { pointer-events:auto; }
-#root .ink-pill { display:inline-flex; flex:none; overflow:hidden; border:1px solid var(--palette-handle-tint-40); border-radius:999px; background:color-mix(in srgb,var(--palette-background) 80%,transparent); }
+#root .ink-pill { display:inline-flex; flex:none; overflow:hidden; border:1px solid var(--palette-handle-tint-40); border-radius:var(--card-radius,10px); background:color-mix(in srgb,var(--palette-background) 80%,transparent); }
 #root .ink-pill > button { display:grid; place-items:center; width:32px; height:26px; padding:4px 7px; border:0; border-radius:0; color:var(--palette-text); background:transparent; cursor:pointer; }
 #root .ink-pill > button + button { border-left:1px solid var(--palette-handle-tint-40); }
 #root .ink-pill > button[aria-pressed=true] { background:var(--palette-accent-tint-90); color:var(--palette-accent); }
@@ -522,7 +522,7 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 #root .child-preview > .pretext-preview { display:block; -webkit-line-clamp:unset; padding:0; }
 #root .pretext-preview > .preview-line { display:block; white-space:pre; overflow:hidden; }
 
-#root .child-preview > .child-delete { position:absolute; right:0; bottom:0; z-index:2; display:inline-flex; align-items:center; justify-content:center; width:28px; height:24px; min-height:24px; padding:0; border:0; border-radius:999px; margin:0; font:inherit; line-height:1; background:transparent; color:var(--palette-danger); cursor:pointer; }
+#root .child-preview > .child-delete { position:absolute; right:0; bottom:0; z-index:2; display:inline-flex; align-items:center; justify-content:center; width:28px; height:24px; min-height:24px; padding:0; border:0; border-radius:var(--card-radius,10px); margin:0; font:inherit; line-height:1; background:transparent; color:var(--palette-danger); cursor:pointer; }
 #root .child-preview > .child-delete:hover { color:var(--palette-danger); background:var(--palette-danger-tint-90); }
 #root .masonry-grid .child-preview > .task-preview { overflow:hidden; }
 
@@ -542,7 +542,7 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 .card-image { display:flex; flex-direction:column; min-width:0; min-height:0; margin:0; overflow:hidden; }
 .image-thumbnails .card-image { background:var(--palette-background); }
 .card-image > img { display:block; width:100%; height:100%; min-height:0; object-fit:contain; user-select:none; }
-#root .image-thumbnails > .child-delete { position:absolute; right:0; bottom:0; display:inline-flex; align-items:center; justify-content:center; width:28px; height:24px; min-height:24px; padding:0; border:0; border-radius:999px; margin:0; line-height:1; background:var(--card-color,var(--palette-card)); color:var(--palette-danger); z-index:2; }
+#root .image-thumbnails > .child-delete { position:absolute; right:0; bottom:0; display:inline-flex; align-items:center; justify-content:center; width:28px; height:24px; min-height:24px; padding:0; border:0; border-radius:var(--card-radius,10px); margin:0; line-height:1; background:var(--card-color,var(--palette-card)); color:var(--palette-danger); z-index:2; }
 #root .image-thumbnails > .child-delete:hover { color:var(--palette-danger); background:var(--palette-danger-tint-90); }
 .image-status { display:grid; place-items:center; flex:1; padding:8px; font-size:10px; color:var(--muted); }
 .body-images { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); align-items:start; gap:12px; padding-top:8px; }

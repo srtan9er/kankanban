@@ -2,7 +2,7 @@
 #root .toolbar-capsule {
  display:inline-flex; flex:none; align-items:center; justify-content:center;
  gap:0; padding:1px; border:1px solid var(--palette-handle-tint-40);
- border-radius:999px;
+ border-radius:var(--card-radius,10px);
  overflow:hidden; max-width:100%;
 }
 #root .toolbar-capsule:empty { display:none; }
@@ -22,10 +22,10 @@
 #root button.toolbar-button {
  display:inline-flex; align-items:center; justify-content:center; gap:6px;
  min-height:28px; padding:4px 10px; border-width:1px; border-style:solid;
- border-radius:999px;
+ border-radius:var(--card-radius,10px);
 }
 #root .manager-home > .actions { align-items:center; flex-wrap:wrap; }
-#root .manager-shell .manager-home > .actions > button.toolbar-button { border-radius:999px; }
+#root .manager-shell .manager-home > .actions > button.toolbar-button { border-radius:var(--card-radius,10px); }
 #root .body-mode-toggle.toolbar-button { width:28px; height:28px; padding:0; }
 
 /* Title controls form one capsule, outside the title input's text area. */
@@ -52,7 +52,7 @@
 #root .layout-choices > button,
 #root .action-menu .layout-menu > summary,
 #root .workspace-history-list > button,
-#root .context-menu .menu-item { border-radius:999px; }
+#root .context-menu .menu-item { border-radius:var(--card-radius,10px); }
 #root .context-menu .menu-item { display:flex; align-items:center; justify-content:flex-start; gap:6px; }
 #root .layout-menu > summary { display:flex; align-items:center; gap:6px; list-style:none; }
 #root .layout-menu > summary::-webkit-details-marker,
@@ -77,4 +77,4 @@
 #root .git-popover button,
 #root .git-section-heading > button,
 #root .git-sidebar-action,
-#root .git-refresh-button { border-radius:999px; }
+#root .git-refresh-button { border-radius:var(--card-radius,10px); }

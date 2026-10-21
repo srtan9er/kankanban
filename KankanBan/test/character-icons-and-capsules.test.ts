@@ -30,10 +30,10 @@ test('insertion, drawing and each image-layout row select the same capsule treat
  try{for(const group of dom.window.document.querySelectorAll('.ink-pill,.image-tool-row'))assert.equal(group.classList.contains('toolbar-capsule'),true,group.className);}finally{dom.window.close();}
 });
 
-test('capsule geometry is shared independently of card corner radius',()=>{
+test('capsule geometry shares the configured card radius while its inner buttons stay joined',()=>{
  const file=new URL('../src/webview/toolbar-capsules.css',import.meta.url),css=existsSync(file)?readFileSync(file,'utf8'):'';
  const dom=new JSDOM('<style>'+css+'</style><div id="root" style="--card-radius:0px"><div class="toolbar-capsule"><button><svg></svg></button><button aria-pressed="true"><svg></svg></button></div></div>');
- try{const group=dom.window.getComputedStyle(dom.window.document.querySelector('.toolbar-capsule')!);assert.equal(group.borderRadius,'999px');assert.equal(group.display,'inline-flex');for(const button of dom.window.document.querySelectorAll('button')){const style=dom.window.getComputedStyle(button);assert.equal(style.borderRadius,'0px');assert.equal(style.alignItems,'center');assert.equal(style.justifyContent,'center');}}finally{dom.window.close();}
+ try{const group=dom.window.getComputedStyle(dom.window.document.querySelector('.toolbar-capsule')!);assert.equal(group.borderRadius,'var(--card-radius,10px)');assert.equal(group.display,'inline-flex');for(const button of dom.window.document.querySelectorAll('button')){const style=dom.window.getComputedStyle(button);assert.equal(style.borderRadius,'0px');assert.equal(style.alignItems,'center');assert.equal(style.justifyContent,'center');}}finally{dom.window.close();}
 });
 
 test('remaining UI action icons are not font characters; prose punctuation stays separate',()=>{

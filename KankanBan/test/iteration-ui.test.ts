@@ -39,6 +39,7 @@ test('manager board card opens a fresh window; board events select on click and 
   const f = await fixture();
   try {
     assert.ok(f.host.querySelector('.manager-home .masonry-grid'));
+    assert.ok(!f.host.querySelector('.breadcrumb-trail'),'manager does not render card breadcrumbs');
     const board=f.host.querySelector('[data-card-id="001"]')!;await act(async()=>board.dispatchEvent(new MouseEvent('dblclick',{bubbles:true})));assert.ok(f.c.view.openWindows.some(id=>windowAnchor(id)==='001'));
     await f.showWindow('001');assert.equal(f.host.querySelectorAll('.kanban-column').length,3);
     assert.ok(f.host.querySelector('.document-region') === null);
