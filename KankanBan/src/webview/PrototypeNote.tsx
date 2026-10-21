@@ -75,7 +75,7 @@ export function PrototypeNote({ card, viewId=card.id, send, close, children, bre
       const editor = editingField === 'title' ? titleInput.current : bodyInput.current;
       if(editor?.contains(target)) return;
       const pane=editingField==='content'?editor?.closest<HTMLElement>('.card-body-editor'):null;
-      if(pane?.contains(target) && onScrollbar(pane,event.clientX,event.clientY))return;
+      if(pane?.contains(target) && (target instanceof Element && bodyTextHit(target) || onScrollbar(pane,event.clientX,event.clientY)))return;
       if(target instanceof Element && target.closest('.viewport-ink-toolbar'))return;
       const note = titleInput.current?.closest('.proto-note');
       // These controls already save/exit or switch fields through the same transition.

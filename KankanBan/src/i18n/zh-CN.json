@@ -1373,7 +1373,7 @@
     "codeFencesHelp": "按行或段落显示符号时，展开当前代码块的起止围栏。“始终隐藏”优先，隐藏围栏时仍可退格取消代码块。",
     "autoCloseCodeFences": "排版编辑中自动补齐代码围栏",
     "autoContinueBlocks": "排版编辑中回车自动延续引用和列表",
-    "continueBlocksHelp": "在引用、无序或有序列表中按回车继续下一项；当前行为空时再按回车退出。Shift+Enter 仅换行，不延续格式。",
+    "continueBlocksHelp": "在引用、无序或有序列表中按回车继续下一项；空列表项也继续，有序编号递增，新任务不勾选。空引用行再次回车退出引用。Shift+Enter 仅换行，不延续格式。",
     "followCaret": "输入或删除后滚动到光标位置",
     "indentSize": "代码缩进宽度",
     "indentSpaces": "{arg0} 个空格",

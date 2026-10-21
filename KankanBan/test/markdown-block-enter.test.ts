@@ -15,9 +15,15 @@ test('Enter continues a quote, each bullet, ordered numbering and unchecked task
   const value=source+'\n'+next,result=enterMarkdownBlock(source,range(source.length));assert.equal(result.value,value,source);assert.deepEqual(result.range,range(value.length));
  }
 });
-test('Enter exits an empty structural line by removing its prefix and retaining the existing line break',()=>{
- for(const prefix of ['>','> ','  >  ','- ','* ','+ ','12. ','9) ','- [ ] ','- [x] ']){
+test('Enter exits an empty quote by removing its prefix and retaining the existing line break',()=>{
+ for(const prefix of ['>','> ','  >  ']){
   const source='previous\r\n'+prefix+'\r\nafter',at=source.indexOf(prefix);const result=enterMarkdownBlock(source,range(at+prefix.length));assert.equal(result.value,'previous\r\n\r\nafter',prefix);assert.deepEqual(result.range,range(at));
+ }
+});
+
+test('Enter retains empty list items and continues bullets, ordered numbering and unchecked tasks',()=>{
+ for(const [prefix,next] of [['- ','- '],['* ','* '],['+ ','+ '],['12. ','13. '],['009) ','010) '],['- [ ] ','- [ ] '],['- [x] ','- [ ] '],['  -  ','  -  '],[' * [X] ',' * [ ] ']] as const)for(const newline of ['\n','\r\n'])for(const tail of ['',newline+'after']){
+  const source='previous'+newline+prefix+tail,at=('previous'+newline+prefix).length,result=enterMarkdownBlock(source,range(at));assert.equal(result.value,source.slice(0,at)+newline+next+tail,prefix);assert.deepEqual(result.range,range(at+newline.length+next.length));
  }
 });
 test('middle Enter retains its raw tail, surrounding source and local CRLF convention',()=>{
@@ -26,6 +32,7 @@ test('middle Enter retains its raw tail, surrounding source and local CRLF conve
 });
 test('soft or disabled continuation and explicit replacement selections insert only an ordinary local newline',()=>{
  assert.deepEqual(enterMarkdownBlock('> quote',range(7),false),{value:'> quote\n',range:range(8)});
+ for(const source of ['- ','9. ','- [x] '])assert.deepEqual(enterMarkdownBlock(source,range(source.length),false),{value:source+'\n',range:range(source.length+1)});
  assert.deepEqual(enterMarkdownBlock('- alpha',range(2,7,true)),{value:'- \n',range:range(3)});
  assert.deepEqual(enterMarkdownBlock('plain',range(2)),{value:'pl\nain',range:range(3)});
  assert.deepEqual(enterMarkdownBlock('> quote',range(0)),{value:'\n> quote',range:range(1)});
@@ -44,9 +51,9 @@ test('controlled object payloads are protected while a quoted inline object rema
 
 Object.assign(globalThis,{ResizeObserver:class{observe(){}disconnect(){}},OffscreenCanvas:class{getContext(){return {font:'',measureText:(text:string)=>({width:text.length*8})};}}});
 const nativeStyle=getComputedStyle,bodyStyle=document.createElement('div').style;bodyStyle.fontSize='13px';bodyStyle.lineHeight='20.8px';bodyStyle.fontFamily='sans-serif';Object.assign(globalThis,{getComputedStyle:(element:Element)=>element.closest('.rich-image-body')?bodyStyle:nativeStyle(element)});
-async function fixture(initial:string,run:(f:{editor:HTMLDivElement;source:()=>string;changes:string[];select:(start:number,end?:number)=>void;selection:()=>BlockEnterRange;enter:(shift?:boolean,beforeInput?:boolean)=>void})=>Promise<void>,enabled=true,disabled=false){
+async function fixture(initial:string,run:(f:{editor:HTMLDivElement;source:()=>string;changes:string[];select:(start:number,end?:number)=>void;selection:()=>BlockEnterRange;enter:(shift?:boolean,beforeInput?:boolean)=>void})=>Promise<void>,enabled=true,disabled=false,revealScope:'line'|'none'='line'){
  const host=document.createElement('div'),root=createRoot(host),ref=createRef<HTMLDivElement>(),changes:string[]=[];document.body.append(host);let value=initial;
- const render=()=>root.render(createElement(MarkdownEditorPreferences,{value:{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,autoContinueBlocks:enabled}},createElement(VisualBodyEditor,{ref,value,disabled,onChange:(next:string)=>{value=next;changes.push(next);render();}})));
+ const render=()=>root.render(createElement(MarkdownEditorPreferences,{value:{...DEFAULT_MARKDOWN_EDITOR_OPTIONS,autoContinueBlocks:enabled,revealScope}},createElement(VisualBodyEditor,{ref,value,disabled,onChange:(next:string)=>{value=next;changes.push(next);render();}})));
  try{await act(async()=>render());const editor=ref.current!;editor.focus();const select=(start:number,end=start)=>setVisualEditorSelection(editor,start,end),selection=()=>{const current=getVisualEditorSelection(editor);return range(current.offset,current.end,current.backward);};
   const enter=(shift=false,beforeInput=false)=>{const event=beforeInput?new window.InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:shift?'insertLineBreak':'insertParagraph'}):new KeyboardEvent('keydown',{key:'Enter',shiftKey:shift,bubbles:true,cancelable:true});editor.dispatchEvent(event);};
   await run({editor,source:()=>value,changes,select,selection,enter});
@@ -54,15 +61,25 @@ async function fixture(initial:string,run:(f:{editor:HTMLDivElement;source:()=>s
 }
 const shortcut=(editor:HTMLElement,key:string)=>editor.dispatchEvent(new KeyboardEvent('keydown',{key,ctrlKey:true,bubbles:true,cancelable:true}));
 // Markdown-aware editor behavior belongs to visual mode; source mode has separate raw-string regressions.
-test(`visual: structural Enter and empty-line exit are single undoable transactions`,async()=>{
- for(const source of ['> quote','- item','9. item','- [x] done'])await fixture(source,async f=>{const next=source[0]==='>'?'> ':source[0]==='9'?'10. ':source.includes('[x]')?'- [ ] ':'- ';await act(async()=>f.select(source.length));await act(async()=>f.enter());assert.equal(f.source(),source+'\n'+next);assert.deepEqual(f.selection(),range(f.source().length));assert.equal(f.changes.length,1);await act(async()=>shortcut(f.editor,'z'));assert.equal(f.source(),source);assert.deepEqual(f.selection(),range(source.length));await act(async()=>shortcut(f.editor,'y'));assert.equal(f.source(),source+'\n'+next);await act(async()=>f.enter());assert.equal(f.source(),source+'\n');assert.deepEqual(f.selection(),range(source.length+1));await act(async()=>shortcut(f.editor,'z'));assert.equal(f.source(),source+'\n'+next);});
+test(`visual: structural Enter and empty-quote exit are single undoable transactions`,async()=>{
+ await fixture('> quote',async f=>{const source=f.source(),next='> ';await act(async()=>f.select(source.length));await act(async()=>f.enter());assert.equal(f.source(),source+'\n'+next);assert.deepEqual(f.selection(),range(f.source().length));assert.equal(f.changes.length,1);await act(async()=>shortcut(f.editor,'z'));assert.equal(f.source(),source);assert.deepEqual(f.selection(),range(source.length));await act(async()=>shortcut(f.editor,'y'));assert.equal(f.source(),source+'\n'+next);await act(async()=>f.enter());assert.equal(f.source(),source+'\n');assert.deepEqual(f.selection(),range(source.length+1));await act(async()=>shortcut(f.editor,'z'));assert.equal(f.source(),source+'\n'+next);});
+});
+
+test('visual: repeated empty-list Enter keeps native selection on each new item, supports undo and subsequent typing',async()=>{
+ for(const revealScope of ['line','none'] as const)for(const beforeInput of [false,true])for(const [prefix,next,third] of [['- ','- ','- '],['9. ','10. ','11. '],['- [x] ','- [ ] ','- [ ] ']] as const)await fixture('before\r\n'+prefix+'\r\nafter',async f=>{
+  const initial=f.source(),at=('before\r\n'+prefix).length;await act(async()=>f.select(at));await act(async()=>f.enter(false,beforeInput));const once='before\r\n'+prefix+'\r\n'+next+'\r\nafter';assert.equal(f.source(),once);assert.deepEqual(f.selection(),range(at+2+next.length));assert.equal(f.changes.length,1);
+  await act(async()=>f.enter(false,beforeInput));const twice='before\r\n'+prefix+'\r\n'+next+'\r\n'+third+'\r\nafter',end=at+2+next.length+2+third.length;assert.equal(f.source(),twice);assert.deepEqual(f.selection(),range(end));assert.equal(f.changes.length,2);assert.ok(f.editor.contains(document.getSelection()!.focusNode));
+  await act(async()=>shortcut(f.editor,'z'));assert.equal(f.source(),once);assert.deepEqual(f.selection(),range(at+2+next.length));await act(async()=>shortcut(f.editor,'z'));assert.equal(f.source(),initial);assert.deepEqual(f.selection(),range(at));await act(async()=>shortcut(f.editor,'y'));await act(async()=>shortcut(f.editor,'y'));assert.equal(f.source(),twice);assert.deepEqual(f.selection(),range(end));
+  await act(async()=>f.editor.dispatchEvent(new window.InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data:'x'})));assert.equal(f.source(),twice.slice(0,end)+'x'+twice.slice(end));assert.deepEqual(f.selection(),range(end+1));
+ },true,false,revealScope);
 });
 test(`visual: native insertParagraph follows the same continuation while Shift+Enter and insertLineBreak stay plain`,async()=>{
  await fixture('> quote',async f=>{await act(async()=>f.select(7));await act(async()=>f.enter(false,true));assert.equal(f.source(),'> quote\n> ');assert.equal(f.changes.length,1);});
- for(const beforeInput of [false,true])await fixture('- item',async f=>{await act(async()=>f.select(6));await act(async()=>f.enter(true,beforeInput));assert.equal(f.source(),'- item\n');assert.deepEqual(f.selection(),range(7));});
+ for(const beforeInput of [false,true])for(const source of ['- item','- '])await fixture(source,async f=>{await act(async()=>f.select(source.length));await act(async()=>f.enter(true,beforeInput));assert.equal(f.source(),source+'\n');assert.deepEqual(f.selection(),range(source.length+1));});
 });
 test(`visual: disabled continuation, literal code, selections and CRLF preserve their source boundaries`,async()=>{
  await fixture('> quote',async f=>{await act(async()=>f.select(7));await act(async()=>f.enter());assert.equal(f.source(),'> quote\n');},false);
+ await fixture('- ',async f=>{await act(async()=>f.select(2));await act(async()=>f.enter());assert.equal(f.source(),'- \n');assert.deepEqual(f.selection(),range(3));},false);
  await fixture('```\n> code\n```',async f=>{await act(async()=>f.select(10));await act(async()=>f.enter());assert.equal(f.source(),'```\n> code\n\n```');});
  await fixture('- alpha',async f=>{await act(async()=>f.select(2,7));await act(async()=>f.enter());assert.equal(f.source(),'- \n');});
  await fixture('before\r\n- item',async f=>{await act(async()=>f.select(f.source().length));await act(async()=>f.enter());assert.equal(f.source(),'before\r\n- item\r\n- ');});

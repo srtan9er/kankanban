@@ -1,6 +1,7 @@
 .card-body-editor.preview { min-height:0; height:100%; overflow:auto; padding:0; user-select:none; -webkit-user-select:none; }
 .card-body-editor[data-body-editing="false"] [data-markdown-editor],
 .card-body-editor[data-body-editing="false"] [data-markdown-token] { user-select:none; -webkit-user-select:none; }
+.card-body-editor.preview[data-body-editing="true"],
 .card-body-editor[data-body-editing="true"] [data-markdown-editor][contenteditable="true"],
 .card-body-editor .image-placement [contenteditable="true"] { user-select:text; -webkit-user-select:text; }
 /* A translucent palette cue works on both light and dark card surfaces. */
