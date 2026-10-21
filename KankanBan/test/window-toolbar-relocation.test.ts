@@ -19,6 +19,7 @@ async function fixture(editable:boolean,run:(host:HTMLElement,drags:()=>number)=
 
 test('card body tools live in the window toolbar before menu and share, preserving three capsule groups',()=>fixture(true,async host=>{
  const toolbar=host.querySelector<HTMLElement>('.note-breadcrumb .note-body-tools')!;assert.ok(toolbar,'the body controls need a window toolbar slot');
+ const commands=toolbar.closest('.note-command-tools');assert.ok(commands,'all controls wrap together below the breadcrumb');assert.ok(commands.contains(host.querySelector('.share-card-button')));assert.ok(!commands.contains(host.querySelector('.breadcrumb-trail')));
  const stack=toolbar.querySelector<HTMLElement>('.body-tool-stack')!;assert.equal(stack.style.flexDirection,'row');assert.equal(stack.children.length,3);assert.ok(stack.children[0]!.querySelector('.body-mode-toggle'));assert.ok(stack.children[1]!.querySelector('.body-insert-pill'));assert.ok(stack.children[2]!.querySelector('.ink-pill'));
  assert.ok(toolbar.compareDocumentPosition(host.querySelector('[data-test-menu]')!)&Node.DOCUMENT_POSITION_FOLLOWING);assert.ok(toolbar.compareDocumentPosition(host.querySelector('.share-card-button')!)&Node.DOCUMENT_POSITION_FOLLOWING);
  assert.ok(!host.querySelector('.card-body-editor .body-tool-stack'));assert.equal(document.querySelectorAll('.viewport-ink-toolbar[style*="fixed"]').length,0,'card tools must not leave another floating copy in the document');

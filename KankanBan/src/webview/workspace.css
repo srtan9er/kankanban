@@ -345,7 +345,10 @@ html.resizing-note #root,html.resizing-note #root *{cursor:nwse-resize!important
 :root { --surface:var(--palette-background); --canvas:var(--palette-background); --sidebar:var(--palette-background); --text:var(--palette-text); --muted:var(--palette-muted-text); --line:var(--palette-handle-tint-60); --accent:var(--palette-accent); --accent-soft:var(--palette-accent-tint-90); --hover:var(--palette-handle-tint-90); color:var(--palette-text); background:var(--palette-background); }
 
 /* Breadcrumbs reserve room for the root and controls; nearest ancestors win. */
-#root .note-breadcrumb { flex-wrap:nowrap; min-width:0; gap:6px; }
+#root .note-breadcrumb { flex-wrap:wrap; min-width:0; gap:6px; }
+#root .note-breadcrumb > .breadcrumb-trail { flex:1 1 160px; min-width:min(100%,160px); }
+#root .note-command-tools { display:flex; flex:0 1 auto; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px; min-width:0; max-width:100%; margin-left:auto; }
+#root .note-command-tools:empty { display:none; }
 .breadcrumb-bar { display:flex; align-items:center; gap:6px; flex:1; min-width:0; }
 .breadcrumb-bar > .muted { flex:none; white-space:nowrap; font-size:11px; }
 .breadcrumb-bar > .window-drag-space { flex:none; width:12px; }
@@ -498,6 +501,7 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 #root .workspace-history-list > button:hover,#root .workspace-history-list > button[aria-current=true] { background:color-mix(in srgb,var(--palette-accent) 12%,transparent); color:var(--palette-accent); }
 
 #root .task-card { display:flex; align-items:flex-start; gap:8px; }
+#root .task-card:has(> .child-card-content) { align-items:stretch; padding:8px; }
 #root .child-card-content { flex:1; min-width:0; overflow:hidden; }
 #root .breadcrumb-trail > .breadcrumb-back { flex:none; width:22px; height:22px; margin-right:4px; padding:0; font-size:15px; }
 #root .breadcrumb-back:disabled { opacity:.3; cursor:default; }
@@ -506,7 +510,7 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 #root .child-reparent-grip:active { cursor:grabbing!important; }
 #root .task-card .child-card-content { padding-left:0; }
 #root .child-title-row { display:flex; align-items:center; gap:6px; min-width:0; }
-#root .child-title-row h3 { flex:1; min-width:0; }
+#root .child-title-row h3 { flex:1; min-width:0; margin:0; font-size:12px; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
 /* All circular creation controls share a geometric icon and no text baseline. */
 #root .floating-add-card { display:grid; place-items:center; padding:0; line-height:1; }
@@ -538,7 +542,7 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 .image-gallery { position:relative; min-width:0; }
 .image-thumbnails { display:grid; grid-template-columns:repeat(var(--image-columns,1),minmax(0,1fr)); grid-auto-rows:minmax(0,1fr); gap:3px; flex:1; min-height:calc(var(--card-min-height) - 32px); overflow:hidden; }
 .image-card .image-thumbnails { aspect-ratio:1.45; max-height:calc(var(--grid-card-max-height) - 32px); }
-.horizontal-card-list .image-thumbnails,.canvas-card .image-thumbnails { aspect-ratio:auto; max-height:none; }
+.horizontal-card-list .image-thumbnails,.canvas-card .image-thumbnails { aspect-ratio:auto; max-height:none; min-height:24px; }
 .card-image { display:flex; flex-direction:column; min-width:0; min-height:0; margin:0; overflow:hidden; }
 .image-thumbnails .card-image { background:var(--palette-background); }
 .card-image > img { display:block; width:100%; height:100%; min-height:0; object-fit:contain; user-select:none; }
