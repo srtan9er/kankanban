@@ -201,9 +201,17 @@ impl PinEffects for NativePinEffects<'_> {
   for (label,pinned) in pins {if self.app.get_webview_window(label).is_some(){self.app.emit_to(label.as_str(),"kkb:window-chain-pin",serde_json::json!({"pinned":pinned})).map_err(|error|error.to_string())?;}}Ok(())
  }
 }
+fn collect_pin_values(mut pins:BTreeMap<String,bool>,labels:impl IntoIterator<Item=String>,closing:&BTreeSet<String>,mut read:impl FnMut(&str)->Result<bool,String>)->Result<BTreeMap<String,bool>,String>{
+ // Tauri can retain a window after native destroy invalidates its getters.
+ // Keep the last saved pin, but never query a handle whose close was accepted.
+ for label in labels {if closing.contains(&label){continue;}let pinned=read(&label)?;pins.insert(label,pinned);}Ok(pins)
+}
 fn pin_values(app:&tauri::AppHandle)->Result<BTreeMap<String,bool>,String>{
- let mut pins:BTreeMap<_,_>=app.state::<DesktopState>().prefs.lock().map_err(|error|error.to_string())?.iter().map(|(label,prefs)|(label.clone(),prefs.pinned)).collect();
- for (label,window) in app.webview_windows(){pins.insert(label,window.is_always_on_top().map_err(|error|error.to_string())?);}Ok(pins)
+ let state=app.state::<DesktopState>();
+ let pins:BTreeMap<_,_>=state.prefs.lock().map_err(|error|error.to_string())?.iter().map(|(label,prefs)|(label.clone(),prefs.pinned)).collect();
+ let closing=state.chain_destroy_suppression.lock().map_err(|error|error.to_string())?.clone();
+ let windows=app.webview_windows();
+ collect_pin_values(pins,windows.keys().cloned(),&closing,|label|windows[label].is_always_on_top().map_err(|error|error.to_string()))
 }
 pub fn normalize_pins(app:&tauri::AppHandle)->Result<(),String>{
  let pins=pin_values(app)?;let desired={let state=app.state::<DesktopState>();let runtime=state.chains.lock().map_err(|error|error.to_string())?;crate::window_chain_pin::inherited_pins(&runtime.chains,&pins)};
@@ -387,7 +395,9 @@ pub fn close_window(app: &tauri::AppHandle, label: &str, destroy: bool) -> Resul
  if state.chains.lock().map_err(|error|error.to_string())?.suspended{return Ok(());}
  cancel_active(app)?;normalize_pins(app)?;let rects=rectangles(app);let mut staging=state.chains.lock().map_err(|error|error.to_string())?.clone();
  let result=close_transaction(&mut staging,label,&rects,destroy,&mut NativeCloseEffects{app,label});
- *state.chains.lock().map_err(|error|error.to_string())?=staging;result.map_err(CloseFailure::message)?;normalize_pins(app)
+ // Pins were synchronized before topology changed; surviving members retain them.
+ // No native getter is safe on the just-destroyed member here.
+ *state.chains.lock().map_err(|error|error.to_string())?=staging;result.map_err(CloseFailure::message)
 }
 pub fn suspend(app: &tauri::AppHandle) -> Result<(),String> {
  cancel_active(app)?;save(app)?;app.state::<DesktopState>().chains.lock().map_err(|error|error.to_string())?.suspended=true;Ok(())
@@ -538,6 +548,24 @@ mod tests {
   std::fs::write(root.join(".kkb/window-chains.json"),b"invalid-json").unwrap();assert!(load(&root).chains.next.is_empty());std::fs::remove_dir_all(&root).unwrap();
  }
  #[derive(Clone,Copy,PartialEq)]enum Fail {Apply,Persist,Suppress,Destroy,AfterDestroy}
+ #[test]fn pin_collection_never_queries_a_destroying_window_still_in_tauri_registry(){
+  let saved=BTreeMap::from([("card-a".into(),true),("card-b".into(),true)]);
+  let closing=BTreeSet::from(["card-a".into()]);let mut reads=Vec::new();
+  let pins=collect_pin_values(saved,vec!["card-a".into(),"card-b".into(),"main".into()],&closing,|label|{
+   reads.push(label.to_owned());if label=="card-a"{return Err("runtime error: failed to receive message from webview".into());}Ok(label=="card-b")
+  }).unwrap();
+  assert_eq!(reads,vec!["card-b","main"]);assert_eq!(pins["card-a"],true);assert_eq!(pins["card-b"],true);assert_eq!(pins["main"],false);
+ }
+ #[test]fn pin_collection_still_reports_errors_from_live_windows(){
+  let result=collect_pin_values(BTreeMap::new(),vec!["card-b".into()],&BTreeSet::new(),|_|Err("live pin read failed".into()));
+  assert_eq!(result.unwrap_err(),"live pin read failed");
+ }
+ #[test]fn multiple_pending_closes_preserve_saved_pins_without_native_queries(){
+  let saved=BTreeMap::from([("card-a".into(),true),("card-b".into(),false)]);
+  let closing=BTreeSet::from(["card-a".into(),"card-b".into(),"card-new".into()]);
+  let pins=collect_pin_values(saved.clone(),closing.iter().cloned(),&closing,|_|panic!("a closed native window must not be queried")).unwrap();
+  assert_eq!(pins,saved);
+ }
  struct CloseFixture {positions:BTreeMap<String,Point>,stored:WindowChains,suppressed:bool,exists:bool,fail:Option<Fail>}
  impl CloseFixture {fn fail(&mut self,stage:Fail)->Result<(),String>{if self.fail==Some(stage){self.fail=None;Err("injected failure".into())}else{Ok(())}}}
  impl CloseEffects for CloseFixture {
