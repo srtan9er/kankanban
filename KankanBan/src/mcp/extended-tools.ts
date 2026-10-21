@@ -16,7 +16,7 @@ export const EXTENDED_TOOLS:readonly ToolDef[]=[
   const id=a.cardId as string,before=readCard(s,id).doodle ?? null,base=before ?? emptyInk(s.newId(),a.width as number|undefined,a.height as number|undefined);
   const strokes=(a.strokes as {points:{x:number;y:number}[]}[]).map(stroke=>({points:stroke.points,id:s.newId(),width:PENCIL_WIDTH,color:PENCIL_COLOR} as InkStroke));
   const document={...base,width:a.width as number ?? base.width,height:a.height as number ?? base.height,strokes:[...base.strokes,...strokes]};
-  executeAction(s,{kind:'doodle-update',id,document,...(before?{before}:{})});return {cardId:id,strokeIds:strokes.map(stroke=>stroke.id),document:readCard(s,id).doodle};
+  executeAction(s,{kind:'doodle-update',id,document,...(before?{before}:{})});return {cardId:id,strokeIds:strokes.map(stroke=>stroke.id),strokeCount:readCard(s,id).doodle?.strokes.length ?? 0};
  }},
  {name:'remove_doodle_strokes',title:uiText('mcp/extended.removeDoodle'),description:uiText('mcp/extended.removeDoodleHelp'),inputSchema:schema({cardId:card,strokeIds:{type:'array',items:{type:'string'}}},['cardId','strokeIds']),handler:(s,a)=>{
   const id=a.cardId as string,before=readCard(s,id).doodle;if(!before)return {removed:0};const remove=new Set(a.strokeIds as string[]),strokes=before.strokes.filter(stroke=>!remove.has(stroke.id));const {groups:_,...base}=before;executeAction(s,{kind:'doodle-update',id,document:{...base,strokes},before});return {removed:before.strokes.length-strokes.length};

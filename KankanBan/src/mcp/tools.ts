@@ -46,6 +46,7 @@ export type ToolDef = {
 const LAYOUTS: Layout[] = ['columns', 'ordered', 'grid', 'library', 'plane', 'plain'];
 
 const CARD_ID = { type: 'string', description: uiText("mcp/tools.text001") } as const;
+const CARD_FIELDS=['id','title','content','images','doodle','type','layout','layoutSizes','isPrefab','prefabRef','overrides','prefabBase','createdAt','updatedAt','createdBy','editingBy','deleted','children'];
 
 export const TOOLS: readonly ToolDef[] = [
  ...EXTENDED_TOOLS,
@@ -77,7 +78,7 @@ export const TOOLS: readonly ToolDef[] = [
       const parentId = optionalNullableString(args, 'parentId');
       const result=executeAction(session,{kind:'create',parent:parentId ?? null,title:requireString(args,'title'),content:optionalString(args,'content'),layout:optionalLayout(args,'layout') ?? 'plain',type:optionalNullableString(args,'type'),prefab:optionalBoolean(args,'isPrefab') ?? false,plane:optionalPlane(args,'plane')});
       const id=result.createdId!;
-      return readCard(session, id);
+      return {id};
     },
   },
 
@@ -110,18 +111,25 @@ export const TOOLS: readonly ToolDef[] = [
         cardId: CARD_ID,
         path: { type: 'string', description: uiText("mcp/tools.text022") },
         value: { description: uiText("mcp/tools.text023") },
+        replace: {type:'object',description:uiText('mcp/tools.replaceHelp'),properties:{text:{type:'string',minLength:1},with:{type:'string'}},required:['text','with'],additionalProperties:false},
       },
-      required: ['cardId', 'path', 'value'],
+      required: ['cardId', 'path'],
     },
     handler: (session, args) => {
       const cardId = requireString(args, 'cardId');
       const path = requireString(args, 'path');
       if (!path.startsWith('/')) throw new Error(uiText("mcp/tools.text024", {arg0: (path)}));
       if (path === '/doodle' || path.startsWith('/doodle/')) throw new Error(uiText('mcp/extended.doodleField'));
-      const value = requirePresent(args, 'value');
+      let value:unknown;
+      if(args.replace!==undefined){
+        if(path!=='/content' && path!=='/title')throw new Error(uiText('mcp/tools.replaceField'));
+        const replacement=args.replace as {text:string;with:string},current=readCard(session,cardId)[path==='/title'?'title':'content'],at=current.indexOf(replacement.text);
+        if(!replacement.text || at<0 || current.indexOf(replacement.text,at+1)>=0)throw new Error(uiText('mcp/tools.replaceConflict'));
+        value=current.slice(0,at)+replacement.with+current.slice(at+replacement.text.length);
+      }else value=requirePresent(args, 'value');
       if ((path === '/title' || path === '/content') && typeof value === 'string') executeAction(session, { kind: 'edit', id: cardId, field: path === '/title' ? 'title' : 'content', value });
       else setField(session, cardId, path as `/${string}`, value);
-      return readCard(session, cardId);
+      return {id:cardId,updated:true};
     },
   },
 
@@ -155,7 +163,7 @@ export const TOOLS: readonly ToolDef[] = [
       const layout = requireLayout(args, 'layout');
       const placements = optionalPlacements(args, 'placements');
       executeAction(session,{kind:'layout',id:cardId,layout,placements});
-      return readCard(session, cardId);
+      return {id:cardId,layout};
     },
   },
 
@@ -246,13 +254,14 @@ export const TOOLS: readonly ToolDef[] = [
       properties: {
         cardId: CARD_ID,
         includeChildren: { type: 'boolean', description: uiText("mcp/tools.text053") },
+        fields:{type:'array',description:uiText('mcp/tools.fieldsHelp'),items:{type:'string',enum:CARD_FIELDS}},
       },
       required: ['cardId'],
     },
-    handler: (session, args) =>
-      readCard(session, requireString(args, 'cardId'), {
-        includeChildren: optionalBoolean(args, 'includeChildren'),
-      }),
+    handler: (session, args) => {
+      const fields=args.fields as string[]|undefined,card=readCard(session,requireString(args,'cardId'),{includeChildren:optionalBoolean(args,'includeChildren')||fields?.includes('children')});
+      return fields?Object.fromEntries(['id',...fields].map(key=>[key,card[key as keyof typeof card]])):card;
+    },
   },
 
   {
@@ -329,6 +338,7 @@ export function validateToolCall(name:string,args:Record<string,unknown>):ToolDe
   if(Array.isArray(value) && schema.items)for(const [index,item] of value.entries())validate(item,schema.items as Record<string,unknown>,`${path}[${index}]`);
  };
  validate(args,tool.inputSchema as unknown as Record<string,unknown>,name);
+ if(name==='set_field' && (args.value!==undefined)===(args.replace!==undefined))throw new Error(uiText('mcp/tools.valueOrReplace'));
  return tool;
 }
 export function callTool(session: Session,name:string,args:Record<string,unknown>={}):unknown {

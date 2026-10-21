@@ -49,11 +49,11 @@ test('pending edit survives reopening, resumes without importing every autosave,
  const feed=journal.read(actor);assert.equal(feed.operations.filter(o=>o.operation==='edit').length,1);assert.equal((feed.operations.at(-1) as any).count,2);
  assert.equal((feed.operations.at(-1)!.details as any).delta.inserted,'two');
 });
-test('tree movements are discrete gestures and are not merged by timing',async()=>{
+test('tree movements remain discrete in the archive but the AI inbox reports their result',async()=>{
  const {c}=fixture();const parent=(await c.execute({kind:'create',parent:null,title:'P',layout:'ordered'})).createdId!;
  const a=(await c.execute({kind:'create',parent,title:'A'})).createdId!,b=(await c.execute({kind:'create',parent,title:'B'})).createdId!;
  const first=await read(c);await c.execute({kind:'move',id:a,parent,index:1});await c.execute({kind:'move',id:a,parent,index:0});
- const feed=await read(c,{actor,reviewToken:first.reviewToken});assert.equal(feed.operations.filter(o=>o.operation==='move').length,2);assert.deepEqual(c.session.state.children.get(parent)?.map(e=>e.id),[a,b]);
+ const feed=await read(c,{actor,reviewToken:first.reviewToken});assert.equal(feed.operations.filter(o=>o.operation==='move').length,1);assert.equal(c.journal.operations.filter(o=>o.operation==='move').length,2);assert.deepEqual(c.session.state.children.get(parent)?.map(e=>e.id),[a,b]);
 });
 test('an interrupted seal with an old pending state does not duplicate the durable edit',async()=>{
  const {c,disk}=fixture();const id=(await c.execute({kind:'create',parent:null,title:'A'})).createdId!;await c.execute({kind:'edit',id,field:'content',value:'saved'});

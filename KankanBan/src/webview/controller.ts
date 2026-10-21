@@ -180,7 +180,7 @@ export class WorkspaceController {
           if(!validCardImages(request.args.value))throw new Error(uiText('images.invalid'));
           if(!desktopExecute)throw new Error(uiText('images.desktopOnly'));
           await desktopExecute('verify-images',{images:request.args.value});
-          executeAction(this.session,{kind:'images-update',id:request.args.cardId as string,images:request.args.value});result={toolResult:readCard(this.session,request.args.cardId as string)};
+          executeAction(this.session,{kind:'images-update',id:request.args.cardId as string,images:request.args.value});result={toolResult:{id:request.args.cardId,updated:true}};
         }else if(tool.execution==='desktop'){if(!desktopExecute)throw new Error(uiText('mcp/extended.desktopOnly'));result={toolResult:await desktopExecute(request.tool,request.args)};}else result={toolResult:callTool(this.session,request.tool,request.args)};}
         finally{this.session.clientId=previousClient;}
 

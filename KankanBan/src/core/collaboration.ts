@@ -5,11 +5,12 @@ import type {CardEvent} from './types.ts';
 import {stableStringify} from './subtree.ts';
 import {summarizeOperations} from './operation-summary.ts';
 import {collaborationRelevant,editGroup,mergeOperationDetails} from './operation-policy.ts';
+import {OperationInboxes} from './operation-inbox.ts';
 export type Actor={kind:'user'|'ai'|'legacy';id:string;name:string};
 export type McpContext={actor?:Actor;reviewToken?:string};
 export type Operation={seq:number;id:string;timestamp:number;actor:Actor;operation:string;details:unknown};
 type Receipt={actor:string;through:number};
-type Page=Receipt & {from:number};
+type Page=Receipt & {from:number;rows?:{record:Operation;covered:number}[];offset?:number;details?:boolean};
 type Checkpoint={through:number;headId:string|null};
 type ReplayCheckpoint={count:number;tail:string|null};
 type Pending={record:Operation;group:string;count:number;startedAt:number};
@@ -30,6 +31,7 @@ export class OperationJournal {
  readonly operations:Operation[]=[];
  private receipts=new Map<string,Receipt>();
  private pages=new Map<string,Page>();
+ private inboxes=new OperationInboxes();
  private path:string;
  private readersPath:string;
  private readers=new Map<string,Checkpoint>();
@@ -99,14 +101,16 @@ export class OperationJournal {
    this.ops.mkdirp(this.readersPath.slice(0,this.readersPath.lastIndexOf('/')));
    writeAtomic(this.ops,this.readersPath,JSON.stringify({version:1,readers:Object.fromEntries(next)}));this.readers=next;
   }
+  this.inboxes.confirm(key,receipt.through);
+  for(const [cursor,page] of this.pages)if(page.actor===key && page.through<=receipt.through)this.pages.delete(cursor);
   return {through:Math.max(old,receipt.through),status:'confirmed'};
  }
  private latestForeign(key:string):number{
   let last=this.pending && actorKey(this.pending.record.actor)!==key?this.pending.record.seq:0;for(const [actor,values] of this.byActor)if(actor!==key)last=Math.max(last,values.at(-1) ?? 0);return last;
  }
- private foreignAfter(key:string,from:number,through:number):Operation[]{
+ private foreignAfter(key:string,from:number,through:number,limit=101):Operation[]{
   const streams=[...this.byActor].filter(([actor])=>actor!==key).map(([,values])=>({values,at:upperBound(values,from)})),rows:Operation[]=[];
-  while(rows.length<101){
+  while(rows.length<limit){
    let best:typeof streams[number]|undefined,seq=Infinity;
    for(const stream of streams){const n=stream.values[stream.at];if(n!==undefined && n<=through && n<seq){seq=n;best=stream;}}
    if(!best)break;rows.push(this.operations[seq-1]!);best.at++;
@@ -118,7 +122,7 @@ export class OperationJournal {
   this.sealPending();
   const record:Operation={seq:this.operations.length+1,id:this.newId(),timestamp,actor:validateActor(actor),operation,details};
   this.ops.mkdirp(this.path.slice(0,this.path.lastIndexOf('/')));
-  this.ops.appendFile(this.path,JSON.stringify(record)+'\n');this.ops.fsync(this.path);this.operations.push(record);this.index(record);return record;
+  this.ops.appendFile(this.path,JSON.stringify(record)+'\n');this.ops.fsync(this.path);this.operations.push(record);this.index(record);this.inboxes.append(record);return record;
  }
  private saveState():void {
   this.ops.mkdirp(this.statePath.slice(0,this.statePath.lastIndexOf('/')));
@@ -146,7 +150,7 @@ export class OperationJournal {
   const record={...this.pending.record,startedAt:this.pending.startedAt,count:this.pending.count};
   this.ops.mkdirp(this.path.slice(0,this.path.lastIndexOf('/')));
   this.ops.appendFile(this.path,JSON.stringify(record)+'\n');this.ops.fsync(this.path);
-  this.operations.push(record);this.index(record);this.pending=null;this.saveState();
+  this.operations.push(record);this.index(record);this.inboxes.append(record);this.pending=null;this.saveState();
  }
  private checkpointEvents(events:readonly CardEvent[]):void {
   this.importedCount=events.length;this.importedTail=events.at(-1);
@@ -173,10 +177,17 @@ export class OperationJournal {
   const trustedReceipt=receipt?.actor===key?receipt:undefined,page=cursor?this.pages.get(cursor):undefined;
   if(cursor && (!page || page.actor!==key))throw new Error(uiText('collaboration.invalidCursor'));
   const from=page?.from ?? (options.all?0:trustedReceipt?.through ?? this.readers.get(key)?.through ?? 0),through=page?.through ?? this.operations.length;
+  if(page?.rows || !page && !options.all && !options.details){
+   const rows=page?.rows ?? this.inboxes.take(key,from,through,()=>this.foreignAfter(key,from,through,Infinity)),offset=page?.offset ?? 0,selected=rows.slice(offset,offset+100),token=this.newId();
+   const operations=summarizeOperations(selected.map(row=>row.record)),sourceCount=selected.reduce((sum,row)=>sum+row.covered,0);
+   if(offset+100<rows.length){this.pages.set(token,{actor:key,from,through,rows,offset:offset+100});return {operations,sourceCount,nextCursor:token,through};}
+   this.receipts.set(token,{actor:key,through});return {operations,sourceCount,reviewToken:token,through};
+  }
   const foreign=this.foreignAfter(key,from,through),source=foreign.slice(0,100),sourceCount=source.length;
-  const operations=options.details?source.map(o=>{if(o.details && typeof o.details==='object' && 'eventKeys' in o.details){const {eventKeys:_,...details}=o.details;return {...o,details};}return o;}):summarizeOperations(source);
+  const details=page?.details ?? options.details ?? false;
+  const operations=details?source.map(o=>{if(o.details && typeof o.details==='object' && 'eventKeys' in o.details){const {eventKeys:_,...details}=o.details;return {...o,details};}return o;}):summarizeOperations(source);
   const token=this.newId();
-  if(foreign.length>100){this.pages.set(token,{actor:key,from:source.at(-1)!.seq,through});return {operations,sourceCount,nextCursor:token,through};}
+  if(foreign.length>100){this.pages.set(token,{actor:key,from:source.at(-1)!.seq,through,details});return {operations,sourceCount,nextCursor:token,through};}
   this.receipts.set(token,{actor:key,through});return {operations,sourceCount,reviewToken:token,through};
  }
 

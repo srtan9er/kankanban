@@ -25,7 +25,7 @@
     {
       "name": "read_operations",
       "title": "阅读其他参与者的操作",
-      "description": "首次读取全部非本 AI 的协作变更，之后按已确认进度读取新增部分。窗口位置、焦点、滚动、展开折叠等个人浏览状态不进入阅读范围。连续正文和标题自动保存合并为一条协作编辑；读取后该条记录固定，后续内容修改仍须重新读取。删除、树位置移动与同步单独记录。每页最多覆盖 100 条协作记录；有 nextCursor 时继续传 cursor，直到获得 reviewToken。实际阅读后调用 ack_operations 确认。all=true 从头回顾，details=true 展开协作记录细节。不能自动重试被拒绝的旧动作。",
+      "description": "读取本 AI 的待阅变更结果。未读期间持续合并同一卡片的重复修改、移动和涂鸦，保留署名、时间与覆盖条数。每页最多100项结果；有 nextCursor 时继续传 cursor。读完并实际看到后调用 ack_operations 清理已读批次，各 AI 独立；新变更不被清掉。all=true 回顾历史，details=true 查看原始协作记录。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -374,7 +374,7 @@
     {
       "name": "create_card",
       "title": "建卡",
-      "description": "新建一张卡片。不传 parentId 则建成根卡（也就是一个独立窗口）；传 parentId 则挂在它下面。layout 决定这张卡将来怎么组织自己的子卡，普通卡用默认值即可。返回新建的卡片。",
+      "description": "新建一张卡片。不传 parentId 则建成根节点；传 parentId 则挂在它下面。layout 决定如何组织子卡，普通卡省略即可。返回新卡 id；需要正文等状态时再读 read_card。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -517,7 +517,7 @@
     {
       "name": "set_field",
       "title": "改字段",
-      "description": "改一张卡的一个字段。path 是平铺路径，例如 /title、/content、/prefabRef。一次只改一个字段，这样每次改动都能被单独撤销。**`/id`、`/deleted`、`/layout` 不允许这样改** —— `/layout` 会连带重写子卡条目，请用 set_layout。",
+      "description": "改一张卡的一个字段。path 是平铺路径，例如 /title、/content、/prefabRef。value 提供完整新值，或用 replace 只替换唯一匹配的文字片段，两者二选一。**`/id`、`/deleted`、`/layout` 不允许这样改** —— `/layout` 会连带重写子卡条目，请用 set_layout。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -531,12 +531,29 @@
           },
           "value": {
             "description": "新值；可以是字符串、数字、布尔、null 或字符串数组"
+          },
+          "replace": {
+            "type": "object",
+            "description": "只替换标题或正文中唯一匹配的片段：{text: 原文, with: 新文}。与 value 二选一；找不到或重复匹配时拒绝，不覆盖其它内容。",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "with": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "with"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "cardId",
-          "path",
-          "value"
+          "path"
         ]
       }
     },
@@ -717,7 +734,7 @@
     {
       "name": "read_card",
       "title": "读卡",
-      "description": "读一张卡的全部字段，含 Markdown 正文。includeChildren 为真时连同它的子卡条目一起返回。",
+      "description": "读取卡片；fields 可只选所需字段，省略时返回完整内容。includeChildren=true 或 fields 包含 children 时带直接子卡。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -728,6 +745,33 @@
           "includeChildren": {
             "type": "boolean",
             "description": "是否连子卡条目一起返回"
+          },
+          "fields": {
+            "type": "array",
+            "description": "可选：只返回指定字段，并始终包含 id。不传时读取完整卡片；children 可直接列在此处。",
+            "items": {
+              "type": "string",
+              "enum": [
+                "id",
+                "title",
+                "content",
+                "images",
+                "doodle",
+                "type",
+                "layout",
+                "layoutSizes",
+                "isPrefab",
+                "prefabRef",
+                "overrides",
+                "prefabBase",
+                "createdAt",
+                "updatedAt",
+                "createdBy",
+                "editingBy",
+                "deleted",
+                "children"
+              ]
+            }
           }
         },
         "required": [
