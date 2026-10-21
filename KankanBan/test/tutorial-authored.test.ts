@@ -11,7 +11,8 @@ test('the authored edition retains renamed pages, deletions, ordering and the ad
  const get=(key:string)=>tutorialCards.find(c=>c.key===key)!;
  assert.equal(uiText(get('a1').title),'1A · 第一张卡片！');
  assert.equal(tutorialCards.some(c=>c.key==='a3_extend'),false);
- assert.deepEqual(tutorialCards.filter(c=>c.parent==='a4').map(c=>c.key),['a4_target','a4_move']);
+ assert.deepEqual(tutorialCards.filter(c=>c.parent==='a4').map(c=>c.key),['a4_target']);
+ assert.equal(get('a4_move').parent,'a4_target');
  assert.equal(uiText(get('a8_coffee').title),'Buy Me some Token...');
  assert.ok(tutorialCards.some(c=>uiText(c.title)==='安装kankanban软件'));
 });
@@ -29,4 +30,18 @@ test('authored ink survives new tutorial creation with fresh identities and loca
  }
  assert.notEqual(planes[0]!.doodle!.id,planes[1]!.doodle!.id);
  assert.notEqual(planes[0]!.doodle!.strokes[0]!.id,planes[1]!.doodle!.strokes[0]!.id);
+});
+
+test('the latest author edits stay intact and A teaches undo locally before graduation',()=>{
+ const get=(key:string)=>tutorialCards.find(c=>c.key===key)!;
+ assert.match(uiText(get('a1').content),/左键单击标题/);
+ assert.match(uiText(get('a1_windows').content),/编辑模式下可以用右键直接移动窗口/);
+ assert.equal(uiText(get('a2_lists').content),'- 一本书\n- 一杯茶\n\n1. 选个座位\n2. 开始阅读');
+ assert.equal(uiText(get('a2_quote').content),'> 本喵明明什么坏事都没有干喵~ ——《尼古喵喵》\n> “给我去看！本世纪最朋克的番剧。”——我自己说的\n');
+ const chapters=tutorialCards.filter(c=>c.parent==='faceA');
+ assert.equal(chapters.length,9);assert.equal(chapters.at(-2)?.key,'a9');assert.equal(chapters.at(-1)?.key,'a8');
+ assert.equal(uiText(get('a9').title),'8A · 撤销与重做');assert.equal(uiText(get('a8').title),'9A · 出师！');
+ const text=uiText(get('a9').content);assert.match(text,/Ctrl\+Z/);assert.match(text,/Ctrl\+Y/);assert.match(text,/Ctrl\+Shift\+Z/);assert.match(text,/涂鸦/);assert.match(text,/删除/);
+ assert.equal(tutorialCards.filter(c=>c.parent==='a9').length,1);
+ assert.equal(get('a9_trash').parent,'a9');assert.equal(get('a9_trash').role,'practice');
 });

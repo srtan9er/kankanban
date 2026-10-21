@@ -60,13 +60,15 @@ test('course has four faces and a valid graph, including the real prefab-library
  assert.deepEqual(tutorialCards.filter(c=>c.parent==='root').map(c=>c.key),['faceA','faceB','faceC','faceD']);
  for(const key of ['a1','a2','a3','a4','a5','a6','a7','a8','b1','b2','b3','b4','b5','c1','c2'])assert.ok(keys.has(key),key);
  for(const card of tutorialCards){assert.ok(card.parent===null||keys.has(card.parent)||card.parent==='003'&&card.isPrefab,card.key);assert.ok(uiText(card.title).trim());assert.ok(uiText(card.content).trim());}
- assert.equal(tutorialCards.filter(c=>c.parent==='faceA').length,8);assert.equal(tutorialCards.filter(c=>c.parent==='faceB').length,7);assert.equal(tutorialCards.filter(c=>c.parent==='faceC').length,2);
+ assert.equal(tutorialCards.filter(c=>c.parent==='faceA').length,9);assert.equal(tutorialCards.filter(c=>c.parent==='faceB').length,7);assert.equal(tutorialCards.filter(c=>c.parent==='faceC').length,2);
 });
 test('guide creation has valid tree, board columns, plane entries, named table and prefab practice',()=>{
  const disk=createMemoryFs(),s=openSession('/guide',{ops:disk.ops});const root=ensureTutorial(s);
  assert.ok(s.state.cards.get(root));assert.ok([...s.state.cards.values()].some(c=>parseTables(c.content).length>0));
  assert.ok([...s.state.cards.values()].some(c=>(c.images?.length ?? 0)>0),'practice assets must be real card images');
- assert.ok([...s.state.cards.values()].some(c=>c.images?.length && c.doodle?.strokes.length===0),'numbered drawing guide must remain separate from user ink');
+ const drawing=[...s.state.cards.values()].find(c=>c.title===uiText('tutorial.a3Title'))!;
+ assert.equal(drawing.doodle?.strokes.length,5,'retain the authored strokes on the current teaching card');
+ assert.match(drawing.content,/·1/,'the numbered guide remains editable text inside its code block');
  for(const card of s.state.cards.values()){if(card.layout==='columns'&&card.id!=='001')assert.equal(s.state.children.get(card.id)?.length,3);if(card.layout==='plane'&&card.id!=='002')for(const entry of s.state.children.get(card.id) ?? [])assert.ok('x' in entry);if(card.prefabRef)assert.ok(s.state.cards.get(card.prefabRef)?.isPrefab);}
  const count=s.state.cards.size;setField(s,root,'/content','practice edit');assert.equal(ensureTutorial(s,root,TUTORIAL_EDITION),root);assert.equal(s.state.cards.size,count);
  const latest=ensureTutorial(s,root,0);assert.notEqual(latest,root);assert.notEqual(s.state.cards.get(latest)?.content,'practice edit');

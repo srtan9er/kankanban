@@ -137,14 +137,6 @@ const coreCards:readonly TutorialCardTemplate[] = [
     "role": "level",
     "level": "a3",
     "layout": "ordered",
-    "images": [
-      {
-        "asset": "star",
-        "layout": "inline",
-        "width": 240,
-        "height": 240
-      }
-    ],
     "doodleAsset": "a3"
   },
   {
@@ -162,7 +154,12 @@ const coreCards:readonly TutorialCardTemplate[] = [
     "title": "tutorial.a4_targetTitle",
     "content": "tutorial.a4_targetBody",
     "role": "step",
-    "level": "a4"
+    "level": "a4",
+    "layoutSizes": {
+      "plain": {
+        "height": 147
+      }
+    }
   },
   {
     "key": "a4_reference",
@@ -174,7 +171,7 @@ const coreCards:readonly TutorialCardTemplate[] = [
   },
   {
     "key": "a4_move",
-    "parent": "a4",
+    "parent": "a4_target",
     "title": "tutorial.a4_moveTitle",
     "content": "tutorial.a4_moveBody",
     "role": "practice",
@@ -365,8 +362,8 @@ const coreCards:readonly TutorialCardTemplate[] = [
     "content": "tutorial.a7Body",
     "role": "level",
     "level": "a7",
-    "prefabRef": "a7_template",
-    "prefabBaseContent": "tutorial.a7_baselineBody"
+    "prefabBaseContent": "tutorial.a7_baselineBody",
+    "prefabRef": "a7_template"
   },
   {
     "key": "a7_create",
@@ -394,6 +391,23 @@ const coreCards:readonly TutorialCardTemplate[] = [
     "role": "step",
     "level": "a7",
     "prefabRef": "a7_template_move"
+  },
+  {
+    "key": "a9",
+    "title": "tutorial.a9Title",
+    "content": "tutorial.a9Body",
+    "role": "level",
+    "level": "a9",
+    "parent": "faceA",
+    "doodleAsset": "a9"
+  },
+  {
+    "key": "a9_trash",
+    "title": "tutorial.a9_trashTitle",
+    "content": "tutorial.a9_trashBody",
+    "role": "practice",
+    "level": "a9",
+    "parent": "a9"
   },
   {
     "key": "a8",
@@ -550,7 +564,12 @@ const coreCards:readonly TutorialCardTemplate[] = [
     "title": "tutorial.b3Title",
     "content": "tutorial.b3Body",
     "role": "level",
-    "level": "b3"
+    "level": "b3",
+    "layoutSizes": {
+      "plain": {
+        "height": 176
+      }
+    }
   },
   {
     "key": "b3_short",
@@ -800,16 +819,6 @@ const coreCards:readonly TutorialCardTemplate[] = [
     "role": "face"
   },
   {
-    "key": "a7_template",
-    "parent": "003",
-    "title": "tutorial.a7_templateTitle",
-    "content": "tutorial.a7_templateBody",
-    "role": "practice",
-    "level": "a7",
-    "isPrefab": true,
-    "prefabBaseContent": "tutorial.a7_baselineBody"
-  },
-  {
     "key": "a7_template_create",
     "parent": "a7_template",
     "title": "tutorial.a7_template_createTitle",
@@ -834,6 +843,16 @@ const coreCards:readonly TutorialCardTemplate[] = [
     "content": "tutorial.a7_template_moveBody",
     "role": "practice",
     "level": "a7",
+    "isPrefab": true
+  },
+  {
+    "key": "a7_template",
+    "parent": "003",
+    "title": "tutorial.a7_templateTitle",
+    "content": "tutorial.a7_templateBody",
+    "role": "practice",
+    "level": "a7",
+    "prefabBaseContent": "tutorial.a7_baselineBody",
     "isPrefab": true
   }
 ];

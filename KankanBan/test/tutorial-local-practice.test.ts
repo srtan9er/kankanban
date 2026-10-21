@@ -30,7 +30,8 @@ test('3A retains the author\'s single-page dotted guide without restoring the de
  assert.match(uiText(card('a3').content),/·1/);assert.match(uiText(card('a3').content),/·5/);
 });
 test('4A uses the moved subtree to demonstrate extraction and deletion boundaries',()=>{
- assert.deepEqual(children('a4').map(c=>c.key),['a4_target','a4_move']);
+ assert.deepEqual(children('a4').map(c=>c.key),['a4_target']);
+ assert.equal(card('a4_move').parent,'a4_target');
  assert.deepEqual(children('a4_move').map(c=>c.key),['a4_sync','a4_delete']);
  assert.equal(card('a4_reference').parent,'a4_target');
  const {s,id}=fixture(),moved=id('a4_move'),target=id('a4_target'),sync=id('a4_sync'),survivor=id('a4_delete');
@@ -61,7 +62,7 @@ test('7A is an instance while its source and linked teaching children live in th
  const first=s.state.cards.get(instance)!.content;syncPrefab(s,instance,'prefab');assert.equal(s.state.cards.get(source)?.content,first,'initial differing instance content must be syncable');
  setField(s,source,'/content','Template change');syncPrefab(s,source,'all');assert.equal(s.state.cards.get(instance)?.content,'Template change');
 });
-test('8A is a concise completion page and one GitHub coffee child',()=>{
+test('9A remains the authored completion page and one GitHub coffee child',()=>{
  assert.deepEqual(children('a8').map(c=>c.key),['a8_coffee']);assert.equal(uiText(card('a8_coffee').title),'Buy Me some Token...');
  assert.match(uiText(card('a8_coffee').content),/https:\/\/github.com\/srtan9er\/kankanban/i);
  const text=uiText(card('a8').content);assert.match(text,/设置/);assert.match(text.trim().split('\n').at(-1)!,/学习 A 面.*已完成/);
