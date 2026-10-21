@@ -1,0 +1,15 @@
+/* Maple Mono CN v7.9, SIL Open Font License 1.1. See the accompanying OFL.txt. */
+@font-face {
+ font-family:"Maple Mono CN";
+ src:url("MapleMono-CN-Regular.woff2") format("woff2");
+ font-style:normal;
+ font-weight:400;
+ font-display:swap;
+}
+@font-face {
+ font-family:"Maple Mono CN";
+ src:url("MapleMono-CN-Bold.woff2") format("woff2");
+ font-style:normal;
+ font-weight:700;
+ font-display:swap;
+}

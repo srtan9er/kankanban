@@ -1,2 +1,2 @@
-/** Matches --kkb-mono-family in fonts.css; also used without computed styles. */
-export const MONO_FONT_FAMILY='"Maple Mono CN", "Maple Mono NF CN", "Maple Mono", monospace';
+/** Generic fallback only; actual families come from the active theme's computed CSS. */
+export const MONO_FONT_FAMILY='monospace';

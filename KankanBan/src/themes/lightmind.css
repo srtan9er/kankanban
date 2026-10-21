@@ -72,6 +72,8 @@
   --line:rgba(74,124,89,.25);
   --hover:rgba(74,124,89,.12);
 
+  --kkb-ui-family:var(--font-body);
+  --md-heading-family:var(--font-heading);
   --md-font-family:var(--font-body);
   --md-mono-family:var(--font-mono);
   --md-font-size:18px;
@@ -101,20 +103,20 @@
   --md-table-header:var(--accent);
   --md-table-stripe:var(--bg-soft);
   color-scheme:light;
-  font-family:var(--font-body);
+  font-family:var(--kkb-ui-family);
   -webkit-font-smoothing:antialiased;
   -moz-osx-font-smoothing:grayscale;
 }
 
 /* Frameless KKB windows keep their transparent corner clipping. */
 body { font-variant-ligatures:common-ligatures; }
-#root .manager-shell,#root .proto-note,#root .workspace-main,#root .manager-navigation,#root .workspace-footer { font-family:var(--font-body); }
+#root .manager-shell,#root .proto-note,#root .workspace-main,#root .manager-navigation,#root .workspace-footer { font-family:var(--kkb-ui-family); }
 #root .manager-shell .manager-navigation,#root .manager-shell .workspace-footer { background:var(--bg-page); }
 #root .manager-shell .topbar { background:var(--bg-soft); border-color:rgba(74,124,89,.18); }
 #root .manager-shell .manager-tabs button.active { background:var(--bg-soft); color:var(--accent-deep); }
 #root .manager-shell .manager-tabs button:hover { background:rgba(74,124,89,.12); }
 #root .manager-shell .settings-card { background:var(--bg-write); border-color:rgba(74,124,89,.18); }
-#root .note-title-row .title { font-family:var(--font-heading); color:var(--fg-heading); }
+#root .note-title-row .title { font-family:var(--md-heading-family); color:var(--fg-heading); }
 #root .note-breadcrumb { color:var(--fg-muted); }
 #root .action-menu,#root .edit-dialog,#root .workspace-history-list { background:var(--bg-write); border-color:var(--accent-soft); box-shadow:var(--shadow-lg); }
 #root .action-menu button:hover,#root .workspace-history-list > button:hover { background:rgba(74,124,89,.12); color:var(--fg-heading); }
@@ -124,7 +126,7 @@ body { font-variant-ligatures:common-ligatures; }
 /* The writing surface is the card's existing coordinate container. Insets apply
    to text only, so images, tables and ink retain their saved positions. */
 #root .rich-image-body,#root .markdown-editor {
-  font-family:var(--font-body);
+  font-family:var(--md-font-family);
   font-size:18px;
   line-height:1.78;
   color:var(--fg-main);
@@ -147,7 +149,7 @@ body { font-variant-ligatures:common-ligatures; }
 /* Source title proportions and decorations. The H3 bar is painted without an
    inline glyph, so Pretext and browser layout measure exactly the same text. */
 #root .rich-image-body :is(h1,h2,h3) {
-  font-family:var(--font-heading);
+  font-family:var(--md-heading-family);
   color:var(--fg-heading);
   font-weight:700;
   line-height:1.35;
@@ -183,7 +185,7 @@ body { font-variant-ligatures:common-ligatures; }
 
 /* Inline monospace and fenced code retain separate light/dark surfaces. */
 #root .rich-image-body code {
-  font-family:var(--font-mono);
+  font-family:var(--md-mono-family);
   font-size:.9em;
   line-height:inherit;
   background:var(--bg-inline-code);
@@ -195,7 +197,7 @@ body { font-variant-ligatures:common-ligatures; }
 }
 #root .rich-image-body a code { color:var(--accent); }
 #root .rich-image-body pre {
-  font-family:var(--font-mono);
+  font-family:var(--md-mono-family);
   font-size:18px;
   line-height:1.62;
   letter-spacing:normal;
@@ -211,7 +213,7 @@ body { font-variant-ligatures:common-ligatures; }
 #root .rich-image-body pre code { font:inherit; background:transparent; color:inherit; border:0; border-radius:0; padding:0; }
 
 #root .rich-image-body blockquote {
-  font-family:var(--font-body);
+  font-family:var(--md-font-family);
   font-size:18px;
   line-height:1.78;
   background:var(--bg-quote);
@@ -313,7 +315,7 @@ body { font-variant-ligatures:common-ligatures; }
 #root .table-surface::after { border:2px solid var(--accent-deep); }
 #root .table-surface::before { border-left-color:var(--accent-deep); border-top-color:var(--accent-deep); }
 #root .editable-table { border-color:var(--accent-deep); color:var(--fg-main); }
-#root .editable-table { font-family:var(--font-body); font-size:17.1px!important; line-height:1.5!important; }
+#root .editable-table { font-family:var(--md-font-family); font-size:17.1px!important; line-height:1.5!important; }
 #root .editable-table :is(th,td) { border-right-color:rgba(74,124,89,.3); border-bottom-color:rgba(74,124,89,.38); }
 #root .editable-table th { border-right-color:rgba(255,255,255,.3); }
 #root .editable-table th .rich-image-body,#root .markdown-table th .rich-image-body { --md-text:var(--bg-write); color:var(--bg-write); }
@@ -321,7 +323,7 @@ body { font-variant-ligatures:common-ligatures; }
 #root :is(.editable-table,.markdown-table) th::selection,#root :is(.editable-table,.markdown-table) th *::selection { background:rgba(255,255,255,.45); color:var(--accent-deep); }
 #root .table-cell-content .rich-image-body { --md-inset-x:0px; --md-inset-y:0px; --md-inset-top:0px; --md-inset-bottom:0px; }
 #root .table-cell-content .rich-image-body :is(.rich-text-paragraph,.rich-flow-paragraph) { margin:0; font-size:17.1px; line-height:1.5; }
-#root .table-cell-editor { font-family:var(--font-body); color:inherit; caret-color:var(--accent-deep); }
+#root .table-cell-editor { font-family:var(--md-font-family); color:inherit; caret-color:var(--accent-deep); }
 #root .table-row-select { background:var(--accent-deep); }
 #root .table-column-select { background:var(--accent-deep); }
 #root .table-axis-select:hover { background:var(--accent); }
@@ -344,7 +346,7 @@ body { font-variant-ligatures:common-ligatures; }
 
 /* KKB's source editor has atomic image/table tokens, rather than CodeMirror. */
 #root .proto-note .markdown-editor.content,#root .edit-dialog .markdown-editor {
-  font-family:var(--font-mono);
+  font-family:var(--md-mono-family);
   font-size:18px;
   line-height:1.78;
   color:var(--fg-main);

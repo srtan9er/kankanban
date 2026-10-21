@@ -8,10 +8,10 @@ fn linked(metadata:&fs::Metadata)->bool {
  #[cfg(not(windows))] {metadata.file_type().is_symlink()}
 }
 fn normalized_hash(bytes:&[u8])->Option<String>{let text=std::str::from_utf8(bytes).ok()?;Some(format!("{:x}",Sha256::digest(text.replace("\r\n","\n").as_bytes())))}
-fn upgrade_factory(path:&Path,source:&str,previous_hash:&str)->Result<(),String>{
+fn upgrade_factory(path:&Path,source:&str,previous_hashes:&[&str])->Result<(),String>{
  let metadata=fs::symlink_metadata(path).map_err(|e|e.to_string())?;
  if linked(&metadata)||!metadata.is_file()||metadata.len()>1024*1024{return Ok(());}
- let previous=bounded_read(path,1024*1024)?;if normalized_hash(&previous).as_deref()!=Some(previous_hash){return Ok(());}
+ let previous=bounded_read(path,1024*1024)?;if !normalized_hash(&previous).is_some_and(|hash|previous_hashes.contains(&hash.as_str())){return Ok(());}
  static NEXT:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
  let temp=path.with_file_name(format!(".kkb-theme-{}-{}.tmp",std::process::id(),NEXT.fetch_add(1,std::sync::atomic::Ordering::Relaxed)));
  let mut created=false;let result=(||{
@@ -25,17 +25,46 @@ fn upgrade_factory(path:&Path,source:&str,previous_hash:&str)->Result<(),String>
  })();
  if created{let _=fs::remove_file(&temp);}result
 }
+fn seed_font_asset(root:&Path,relative:&str,bytes:&[u8])->Result<(),String>{
+ // Only built-in relative paths call this function. Never seed through a linked subdirectory.
+ let mut parent=root.to_path_buf();
+ for component in Path::new(relative).parent().ok_or_else(invalid)?.components(){
+  if !matches!(component,Component::Normal(_)){return Err(invalid());}parent.push(component);
+  match fs::create_dir(&parent){Ok(())=>{},Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{},Err(e)=>return Err(e.to_string())}
+  let metadata=fs::symlink_metadata(&parent).map_err(|e|e.to_string())?;
+  if linked(&metadata)||!metadata.is_dir(){return Ok(());}
+ }
+ let path=root.join(relative);
+ if fs::symlink_metadata(&path).is_ok(){return Ok(());}
+ static NEXT:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+ let temp=parent.join(format!(".kkb-font-{}-{}.tmp",std::process::id(),NEXT.fetch_add(1,std::sync::atomic::Ordering::Relaxed)));
+ let mut created=false;let result=(||{
+  use std::io::Write;let mut file=fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e|e.to_string())?;created=true;
+  file.write_all(bytes).map_err(|e|e.to_string())?;file.sync_all().map_err(|e|e.to_string())?;drop(file);
+  // Publish a complete file without replacing an entry another window/user just created.
+  match fs::hard_link(&temp,&path){Ok(())=>Ok(()),Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>Ok(()),Err(e)=>Err(e.to_string())}
+ })();
+ if created{let _=fs::remove_file(&temp);}result
+}
 fn seed(root:&Path)->Result<(),String>{
  fs::create_dir_all(root).map_err(|e|e.to_string())?;
- for (name,source,previous_hash) in [
-  ("paper.css",include_str!("../../src/themes/paper.css"),Some("773c29d5639a6a1923ffdaf1cda6159c0678658819b2407cde20190eeba596ab")),
-  ("paper-dark.css",include_str!("../../src/themes/paper-dark.css"),None),
-  ("lightmind.css",include_str!("../../src/themes/lightmind.css"),Some("fd2b0617b15bd9b8638bb8e5167c02c66ae4a4bd851edbeb9422ddbf07cbac6a")),
+ for (name,source,previous_hashes) in [
+  ("default-fonts.css",include_str!("../../src/themes/default-fonts.css"),&[][..]),
+  ("paper.css",include_str!("../../src/themes/paper.css"),&["773c29d5639a6a1923ffdaf1cda6159c0678658819b2407cde20190eeba596ab"][..]),
+  ("paper-dark.css",include_str!("../../src/themes/paper-dark.css"),&[][..]),
+  ("lightmind.css",include_str!("../../src/themes/lightmind.css"),&["fd2b0617b15bd9b8638bb8e5167c02c66ae4a4bd851edbeb9422ddbf07cbac6a","fd31484e8121d7414105fb5a3d2b5e117ce483ea038a4178d9c600f49142ac00"][..]),
  ]{
   let path=root.join(name);
   if let Ok(metadata)=fs::symlink_metadata(&path){if linked(&metadata)||!metadata.is_file(){continue;}}
-  match fs::OpenOptions::new().write(true).create_new(true).open(&path){Ok(mut file)=>{use std::io::Write;file.write_all(source.as_bytes()).map_err(|e|e.to_string())?;},Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{if let Some(hash)=previous_hash{upgrade_factory(&path,source,hash)?;}},Err(e)=>return Err(e.to_string())}
- }Ok(())
+  match fs::OpenOptions::new().write(true).create_new(true).open(&path){Ok(mut file)=>{use std::io::Write;file.write_all(source.as_bytes()).map_err(|e|e.to_string())?;},Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{if !previous_hashes.is_empty(){upgrade_factory(&path,source,previous_hashes)?;}},Err(e)=>return Err(e.to_string())}
+ }
+ for (relative,bytes) in [
+  ("fonts/maple-mono-cn/font.css",include_bytes!("../../src/themes/fonts/maple-mono-cn/font.css").as_slice()),
+  ("fonts/maple-mono-cn/MapleMono-CN-Regular.woff2",include_bytes!("../../src/themes/fonts/maple-mono-cn/MapleMono-CN-Regular.woff2").as_slice()),
+  ("fonts/maple-mono-cn/MapleMono-CN-Bold.woff2",include_bytes!("../../src/themes/fonts/maple-mono-cn/MapleMono-CN-Bold.woff2").as_slice()),
+  ("fonts/maple-mono-cn/OFL.txt",include_bytes!("../../src/themes/fonts/maple-mono-cn/OFL.txt").as_slice()),
+ ]{seed_font_asset(root,relative,bytes)?;}
+ Ok(())
 }
 fn directory(app:&tauri::AppHandle)->Result<PathBuf,String>{let root=crate::automation::data_dir(app)?.join("themes");seed(&root)?;Ok(root)}
 fn bounded_read(path:&Path,limit:u64)->Result<Vec<u8>,String>{let mut bytes=Vec::new();fs::File::open(path).map_err(|e|e.to_string())?.take(limit+1).read_to_end(&mut bytes).map_err(|e|e.to_string())?;if bytes.len() as u64>limit{return Err(crate::i18n::text("themes.tooLarge",&[]));}Ok(bytes)}
@@ -50,7 +79,7 @@ fn read_asset(root:&Path,relative:&str)->Result<Value,String>{
 }
 fn catalog(root:&Path)->Result<Vec<Value>,String>{
  let mut entries=Vec::new();for entry in fs::read_dir(root).map_err(|e|e.to_string())?{let entry=entry.map_err(|e|e.to_string())?;let path=entry.path();if path.is_symlink(){continue;}let folder=path.is_dir();let css=if folder{path.join("theme.css")}else{path.clone()};let name=entry.file_name().to_string_lossy().to_string();
-  if !css.is_file()||css.extension().and_then(|v|v.to_str())!=Some("css")||name.ends_with(".user.css"){continue;}
+  if !css.is_file()||css.extension().and_then(|v|v.to_str())!=Some("css")||name.ends_with(".user.css")||!folder&&name=="default-fonts.css"{continue;}
   let id=if folder{format!("{name}/theme.css")}else{name.clone()};let metadata=if folder{path.join("theme.json")}else{path.with_extension("json")};
   let meta:Value=if metadata.is_file()&&!metadata.is_symlink(){serde_json::from_slice(&bounded_read(&metadata,64*1024)?).map_err(|_|invalid())?}else{Value::Null};
   let default_name=match id.as_str(){"paper.css"=>crate::i18n::text("themes.paper",&[]),"paper-dark.css"=>crate::i18n::text("themes.paperDark",&[]),"lightmind.css"=>crate::i18n::text("themes.lightmind",&[]),_=>name.trim_end_matches(".css").to_owned()};
@@ -68,6 +97,21 @@ pub async fn theme_open_folder(app:tauri::AppHandle,window:tauri::WebviewWindow)
 #[cfg(test)]
 mod tests {
  use super::*;
+ #[test] fn default_font_files_live_in_the_theme_directory_and_preserve_personal_edits(){
+  let p=fixture();seed(&p).unwrap();
+  assert!(read_asset(&p,"default-fonts.css").unwrap()["content"].as_str().unwrap().contains("--kkb-ui-family"));
+  let font=p.join("fonts/maple-mono-cn/MapleMono-CN-Regular.woff2");assert!(fs::metadata(&font).unwrap().len()>1024*1024);
+  assert!(p.join("fonts/maple-mono-cn/OFL.txt").is_file());
+  assert!(!fs::read_dir(font.parent().unwrap()).unwrap().any(|entry|entry.unwrap().file_name().to_string_lossy().starts_with(".kkb-font-")));
+  assert!(!catalog(&p).unwrap().iter().any(|entry|entry["id"]=="default-fonts.css"));
+  fs::write(&font,b"personal font").unwrap();fs::write(p.join("default-fonts.css"),"personal settings").unwrap();seed(&p).unwrap();
+  assert_eq!(fs::read(&font).unwrap(),b"personal font");assert_eq!(fs::read_to_string(p.join("default-fonts.css")).unwrap(),"personal settings");fs::remove_dir_all(p).unwrap();
+ }
+ #[test] fn font_seeding_does_not_modify_an_existing_hardlink_or_a_conflicting_folder_entry(){
+  let p=fixture();let outside=p.join("personal.woff2");fs::write(&outside,b"personal").unwrap();let root=p.join("themes");fs::create_dir_all(root.join("fonts/maple-mono-cn")).unwrap();
+  fs::hard_link(&outside,root.join("fonts/maple-mono-cn/MapleMono-CN-Regular.woff2")).unwrap();seed(&root).unwrap();assert_eq!(fs::read(&outside).unwrap(),b"personal");
+  let blocked=p.join("blocked");fs::create_dir(&blocked).unwrap();fs::write(blocked.join("fonts"),b"personal file").unwrap();seed(&blocked).unwrap();assert_eq!(fs::read(blocked.join("fonts")).unwrap(),b"personal file");fs::remove_dir_all(p).unwrap();
+ }
  fn fixture()->std::path::PathBuf {static NEXT:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);let p=std::env::temp_dir().join(format!("kkb-theme-{}-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(),NEXT.fetch_add(1,std::sync::atomic::Ordering::Relaxed)));std::fs::create_dir_all(&p).unwrap();p}
  #[test] fn css_and_bundled_themes_have_optional_metadata_and_user_overrides_are_not_themes(){
   let p=fixture();std::fs::write(p.join("simple.css"),":root{}").unwrap();std::fs::write(p.join("base.user.css"),"").unwrap();std::fs::create_dir(p.join("forest")).unwrap();std::fs::write(p.join("forest/theme.css"),"").unwrap();std::fs::write(p.join("forest/theme.json"),r#"{"name":"Forest","mode":"dark"}"#).unwrap();
@@ -85,7 +129,9 @@ mod tests {
    "lightmind.css"=>(include_str!("../../src/themes/lightmind.css"),"--font-mono:","  --font-mono:\"JetBrains Mono\",\"JetBrainsMono NF\",\"Fira Code\",\"Cascadia Code\",\"SF Mono\",Consolas,\"Courier New\",\"LXGW WenKai\",\"LXGW WenKai Screen\",\"霞鹜文楷\",\"Noto Serif CJK SC\",\"PingFang SC\",monospace;"),
    _=>panic!("unknown fixture"),
   };
-  let source=source.replace("\r\n","\n");let line=source.lines().find(|line|line.trim_start().starts_with(marker)).unwrap();source.replace(line,previous).replace(" * Warm paper, forest green, local body fonts and the shared Maple Mono code font."," * Warm paper, forest green and the original local font fallback chains.")
+  let source=source.replace("\r\n","\n");
+  let source=if name=="lightmind.css"{source.replace("  --kkb-ui-family:var(--font-body);\n","").replace("  --md-heading-family:var(--font-heading);\n","").replace("font-family:var(--kkb-ui-family)","font-family:var(--font-body)").replace("font-family:var(--md-font-family)","font-family:var(--font-body)").replace("font-family:var(--md-heading-family)","font-family:var(--font-heading)").replace("font-family:var(--md-mono-family)","font-family:var(--font-mono)")}else{source};
+  let line=source.lines().find(|line|line.trim_start().starts_with(marker)).unwrap();source.replace(line,previous).replace(" * Warm paper, forest green, local body fonts and the shared Maple Mono code font."," * Warm paper, forest green and the original local font fallback chains.")
  }
  #[test] fn untouched_factory_themes_upgrade_but_any_personal_change_is_preserved(){
   use sha2::{Digest,Sha256};let p=fixture();
@@ -100,6 +146,13 @@ mod tests {
    }
    let personal=format!("{previous}\n/* personal change */\n");fs::write(p.join(name),&personal).unwrap();seed(&p).unwrap();assert_eq!(fs::read_to_string(p.join(name)).unwrap(),personal);
   }fs::remove_dir_all(p).unwrap();
+ }
+ #[test] fn untouched_maple_factory_uses_theme_roles_without_overwriting_customized_copies(){
+  let p=fixture();let previous=previous_factory("lightmind.css");let line=previous.lines().find(|line|line.trim_start().starts_with("--font-mono:")).unwrap();
+  let previous=previous.replace(line,"  --font-mono:var(--kkb-mono-family);").replace(" * Warm paper, forest green and the original local font fallback chains."," * Warm paper, forest green, local body fonts and the shared Maple Mono code font.");
+  assert_eq!(normalized_hash(previous.as_bytes()).as_deref(),Some("fd31484e8121d7414105fb5a3d2b5e117ce483ea038a4178d9c600f49142ac00"));
+  fs::write(p.join("lightmind.css"),&previous).unwrap();seed(&p).unwrap();assert_eq!(fs::read_to_string(p.join("lightmind.css")).unwrap(),include_str!("../../src/themes/lightmind.css"));
+  let personal=format!("{previous}\n/* personal */\n");fs::write(p.join("lightmind.css"),&personal).unwrap();seed(&p).unwrap();assert_eq!(fs::read_to_string(p.join("lightmind.css")).unwrap(),personal);fs::remove_dir_all(p).unwrap();
  }
  #[test] fn factory_upgrade_replaces_only_the_theme_entry_and_preserves_external_hardlinks(){
   let p=fixture();let root=p.join("themes");fs::create_dir(&root).unwrap();let outside=p.join("outside.css");let old=previous_factory("paper.css");fs::write(&outside,&old).unwrap();fs::hard_link(&outside,root.join("paper.css")).unwrap();

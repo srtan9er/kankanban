@@ -1,7 +1,7 @@
 :root {
  --surface:var(--palette-background); --text:var(--palette-text); --muted:var(--palette-muted-text);
  --accent:var(--palette-accent); --accent-soft:var(--palette-accent-tint-90);
- --md-font-family: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+ --md-font-family:var(--kkb-ui-family,system-ui);
  --md-mono-family:var(--kkb-mono-family);
  --md-font-size:14px; --md-line-height:1.75; --md-paragraph-space:6px;
  --md-h1-size:26px; --md-h2-size:21px; --md-h3-size:17px;
@@ -22,7 +22,7 @@
 .rich-image-body h1 { font-size:var(--md-h1-size); color:var(--md-h1-color); }
 .rich-image-body h2 { font-size:var(--md-h2-size); color:var(--md-h2-color); }
 .rich-image-body h3 { font-size:var(--md-h3-size); color:var(--md-h3-color); }
-.rich-image-body :is(h1,h2,h3) { font-weight:var(--md-heading-weight); line-height:var(--md-line-height); }
+.rich-image-body :is(h1,h2,h3) { font-family:var(--md-heading-family,var(--md-font-family)); font-weight:var(--md-heading-weight); line-height:var(--md-line-height); }
 .rich-image-body strong { font-weight:var(--md-strong-weight); }
 .rich-image-body blockquote { color:var(--md-quote-text); border-color:var(--md-quote-border); background:var(--md-quote-background); }
 .rich-image-body a { color:var(--md-link); }

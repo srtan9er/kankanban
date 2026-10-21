@@ -1,0 +1,9 @@
+/* Shared theme defaults. Edit here, or override roles in an individual theme. */
+@import "fonts/maple-mono-cn/font.css";
+:root {
+ --kkb-ui-family:-apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+ --md-font-family:"Microsoft YaHei UI","PingFang SC","Segoe UI",system-ui,sans-serif;
+ --md-heading-family:var(--md-font-family);
+ --kkb-mono-family:"Maple Mono CN","Maple Mono NF CN","Maple Mono",monospace;
+ --md-mono-family:var(--kkb-mono-family);
+}

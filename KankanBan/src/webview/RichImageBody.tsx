@@ -182,7 +182,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
  const [tableSizes,setTableSizes]=useState<{key:string;heights:Record<number,number>}>({key:'',heights:{}});
  const [hovered,setHovered]=useState<ImageHoverPoint|null>(null);
  const preparedCode=useRef(new Map<string,{key:string;prepared:PreparedTextWithSegments}>());
- const [width,setWidth]=useState(320),[family,setFamily]=useState('Inter,"Segoe UI","Microsoft YaHei",sans-serif'),[selectedName,setSelectedName]=useState<string|null>(null),[preview,setPreview]=useState<{index:number;placement:ObjectPlacement}|null>(null),[intrinsic,setIntrinsic]=useState<Record<string,{width:number;height:number}>>({}),[captions,setCaptions]=useState<Record<number,number>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [width,setWidth]=useState(320),[family,setFamily]=useState('sans-serif'),[selectedName,setSelectedName]=useState<string|null>(null),[preview,setPreview]=useState<{index:number;placement:ObjectPlacement}|null>(null),[intrinsic,setIntrinsic]=useState<Record<string,{width:number;height:number}>>({}),[captions,setCaptions]=useState<Record<number,number>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [textMetrics,setTextMetrics]=useState<TextMetrics|null>(null);
  const [,refreshFontLayout]=useState(0);
  const [readOnlyExpanded,setReadOnlyExpanded]=useState<Set<string>>(()=>new Set());

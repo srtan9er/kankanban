@@ -10,6 +10,8 @@
 
 ```text
 themes/
+  default-fonts.css       # 共享字体缺省配置，可外部编辑
+  fonts/maple-mono-cn/    # 默认字体、font.css 和 OFL.txt
   base.user.css           # 可选，作用于所有主题
   my-theme.css
   my-theme.user.css       # 可选，仅覆盖 my-theme
@@ -22,7 +24,7 @@ themes/
 
 单文件主题的可选描述文件为 `my-theme.json`。`mode` 可为 `light` 或 `dark`；省略则跟随应用日夜模式。无描述文件时名称取文件名。内置示例「纸间」和「纸间 · 夜色」首次使用时复制到主题目录，之后不覆盖用户修改。
 
-加载顺序：内置完整样式 → 所选主题 → `base.user.css` → 当前主题的 `.user.css`。CSS 原有的选择器优先级和 `!important` 规则仍生效，后加载并不强制战胜更具体的选择器。建议用 CSS 变量作为主要入口，避免不必要的高优先级。
+加载顺序：内置完整样式 → `default-fonts.css` → 所选主题 → `base.user.css` → 当前主题的 `.user.css`。CSS 原有的选择器优先级和 `!important` 规则仍生效，后加载并不强制战胜更具体的选择器。建议用 CSS 变量作为主要入口，避免不必要的高优先级。
 
 支持普通选择器、伪元素、媒体查询、`@font-face`、CSS 变量及本地 `@import`；导入保留媒体条件、layer 和 supports 条件。字体和图片相对路径以引用它们的 CSS 文件为基准。支持 woff/woff2/ttf/otf 和 png/jpg/gif/webp。资源打包后不会暴露文件系统任意读取入口；导入和资源必须位于主题根目录内，不加载远程 URL。CSS 文件最多 1 MiB、单资源最多 8 MiB，总加载预算 32 MiB，循环导入会报错并保留原主题。
 
@@ -56,14 +58,42 @@ themes/
 
 Typora 的 CSS 可作为移植参考，但 `#write`、CodeMirror 和菜单 DOM 不同，需要适配选择器；不是原样兼容加载。
 
-## 等宽字体
+## 字体由主题管理
 
-应用内置 Maple Mono CN v7.9 的完整中文 Regular、Bold 字库，以 WOFF2 随安装包加载，无需联网或安装系统字体。正文代码、原有等宽源码框、Git 差异及扩展配置框共用 `--kkb-mono-family`；正文主题通过 `--md-mono-family:var(--kkb-mono-family)` 接入。比例字体正文不变，自定义主题仍可自行指定字体。
+应用不在业务组件中指定具体字体名称或直接加载字体文件。所有窗口的界面文字、正文、标题、源码、Git 差异与扩展配置都读取主题字体变量；未加载主题时仅使用系统通用类别兜底。
 
-源文件、格式转换和 OFL-1.1 许可见 `src/assets/fonts/maple-mono-cn/README.md`；`public/licenses/maple-mono-cn-OFL.txt` 会随前端构建与安装包分发。尚未编辑过的旧版内置纸间和 LightMind 主题副本会自动更新；用户修改过的主题保留原文件，需要时手动把其 mono 变量改为 `var(--kkb-mono-family)`。
+默认字体配置在应用主题目录的 `default-fonts.css`，字体资源位于同目录的 `fonts/maple-mono-cn/`，包含 Regular、Bold、`font.css` 与 OFL 许可。默认仍自带完整 Maple Mono CN，因此安装包仍需包含约 10.5 MiB 字库。文件首次创建后不覆盖用户修改，也不会写入工作区的 .kkb。
+
+| 变量 | 作用 |
+| --- | --- |
+| `--kkb-ui-family` | 管理器、卡片窗口、扩展和控件的界面文字 |
+| `--md-font-family` | 正文与排版编辑 |
+| `--md-heading-family` | 正文标题；默认跟随正文字体 |
+| `--md-mono-family` | 代码、源码编辑、Git 差异和配置文本 |
+| `--kkb-mono-family` | 共享等宽字体缺省值，兼容现有主题引用 |
+
+更改全局缺省字体就编辑 `default-fonts.css`；只改某个主题就在该主题 CSS 覆盖相应变量，其他角色保持缺省值。例如：
+
+```css
+@font-face {
+  font-family: "MyMono";
+  src: url("fonts/my-mono.woff2") format("woff2");
+  font-weight: 400;
+}
+:root {
+  --kkb-ui-family: "MyUI", system-ui, sans-serif;
+  --md-font-family: "MyBody", sans-serif;
+  --md-heading-family: "MyHeading", serif;
+  --md-mono-family: "MyMono", monospace;
+}
+```
+
+字体路径相对于声明它的 CSS 文件，所有文件必须留在主题根目录内。使用系统已安装字体时只填字体族名；附带字体时将文件放在主题目录并声明 `@font-face`。外部编辑后点击设置中的「重新加载」，预览、应用及其它窗口同步沿用现有主题流程。`default-fonts.css` 是公共配置，不额外显示成一个可选主题。
+
+源码资源、转换和许可见 `src/themes/fonts/maple-mono-cn/README.md`。内置字体首次放置采用完整文件发布，不覆盖已有文件；个人主题以及个人修改过的字体不被更新替换。
 
 ## LightMind
 
 `lightmind.css` 是本机 Typora LightMind 亮色主题的 KankanBan 移植版：保留原有暖纸色、森林绿、霞鹜文楷字体栈、18px 正文和深海军蓝代码块，并适配卡片、正文、表格与编辑区。主题固定使用亮色派生规则；与其他内置示例一样，首次安装后不覆盖个人修改。
 
-正文字体保留原主题的 LXGW WenKai（霞鹜文楷）本地回退链；代码等宽字体统一采用应用内置的 Maple Mono CN。当前没有对应渲染器的 Typora 元素（如 Mermaid、MathJax、CodeMirror 语法高亮）不由 CSS 添加功能。
+正文字体保留原主题的 LXGW WenKai（霞鹜文楷）本地回退链；等宽字体默认继承主题目录中的 Maple Mono CN，可在主题中覆盖。当前没有对应渲染器的 Typora 元素（如 Mermaid、MathJax、CodeMirror 语法高亮）不由 CSS 添加功能。

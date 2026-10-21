@@ -7,7 +7,7 @@ import {ensureTables} from './table-markdown.ts';
 import {emptyInk,validInk,remapInkCards,type InkDocument} from './drawing.ts';
 import {tutorialImage} from '../tutorial/assets.ts';
 import doodleData from '../tutorial/doodle-data.json' with {type:'json'};
-export const TUTORIAL_EDITION=13;
+export const TUTORIAL_EDITION=14;
 /** Reuse a current learning copy; a new edition gets a fresh tree. */
 export function ensureTutorial(session:Session,existingId?:string,edition=TUTORIAL_EDITION,cards:readonly TutorialCardTemplate[]=tutorialCards):string {
  const existing=existingId ?? 'tutorial-welcome';

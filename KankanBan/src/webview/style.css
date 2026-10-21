@@ -1,7 +1,7 @@
 @import './platte.css';
 :root {
   color-scheme: dark;
-  font-family: "Microsoft YaHei", system-ui, sans-serif;
+  font-family: var(--kkb-ui-family,system-ui);
   font-size: 13px;
 }
 

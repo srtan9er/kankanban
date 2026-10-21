@@ -18,10 +18,10 @@ function relative(from:string,url:string):string{
 const cssUrl=(css:string)=>`data:text/css;charset=utf-8,${encodeURIComponent(css)}`;
 /** Bundle through a confined native reader; PostCSS preserves selectors and import conditions. */
 export async function compileTheme(entry:string,read:ThemeReader):Promise<string>{
- if(!validThemeId(entry))throw new Error(uiText('themes.invalid'));let files=0,total=0;
+ if(!validThemeId(entry))throw new Error(uiText('themes.invalid'));let files=0,cssBytes=0,assetBytes=0;
  const load=async(path:string,ancestors:string[]):Promise<string>=>{
   if(ancestors.includes(path)||ancestors.length>16||++files>128)throw new Error(uiText('themes.cycle',{arg0:path}));
-  const file=await read(path);if(!file||file.kind!=='css')throw new Error(uiText('themes.missing',{arg0:path}));total+=file.content.length;if(total>2*1024*1024)throw new Error(uiText('themes.tooLarge'));
+  const file=await read(path);if(!file||file.kind!=='css')throw new Error(uiText('themes.missing',{arg0:path}));cssBytes+=file.content.length;if(cssBytes>2*1024*1024 || cssBytes+assetBytes>32*1024*1024)throw new Error(uiText('themes.tooLarge'));
   let root;try{root=parse(file.content,{from:undefined});}catch{throw new Error(uiText('themes.invalidCss',{arg0:path}));}
   const imports:AtRule[]=[];root.walkAtRules(rule=>{if(unescapeCss(rule.name).toLowerCase()==='import')imports.push(rule);});
   for(const rule of imports){const values=valueParser(rule.params),first=values.nodes.find(n=>n.type!=='space'&&n.type!=='comment');if(!first)throw new Error(uiText('themes.invalidCss',{arg0:path}));
@@ -34,14 +34,16 @@ export async function compileTheme(entry:string,read:ThemeReader):Promise<string
    if(node.type==='function'){const name=unescapeCss(node.value).toLowerCase();if(name==='url'){node.value='url';refs.push(node);return false;}if(['image-set','-webkit-image-set'].includes(name))for(const child of node.nodes)if(child.type==='string')strings.push(child);}
   });
    for(const node of refs){const url=unescapeCss(valueParser.stringify(node.nodes).replace(/^['"]|['"]$/g,'')).trim();if(url.startsWith('#')||embedded(url))continue;
-    const asset=await read(relative(path,url));if(!asset||asset.kind!=='asset')throw new Error(uiText('themes.missing',{arg0:url}));total+=asset.content.length;if(total>32*1024*1024)throw new Error(uiText('themes.tooLarge'));node.nodes=[{type:'string',quote:'"',value:asset.content,sourceIndex:0,sourceEndIndex:0}];
+    const asset=await read(relative(path,url));if(!asset||asset.kind!=='asset')throw new Error(uiText('themes.missing',{arg0:url}));assetBytes+=asset.content.length;if(cssBytes+assetBytes>32*1024*1024)throw new Error(uiText('themes.tooLarge'));node.nodes=[{type:'string',quote:'"',value:asset.content,sourceIndex:0,sourceEndIndex:0}];
    }decl.value=values.toString();
-   for(const node of strings){if(embedded(node.value))continue;const asset=await read(relative(path,node.value));if(!asset||asset.kind!=='asset')throw new Error(uiText('themes.missing',{arg0:node.value}));total+=asset.content.length;if(total>32*1024*1024)throw new Error(uiText('themes.tooLarge'));node.value=asset.content;}decl.value=values.toString();
+   for(const node of strings){if(embedded(node.value))continue;const asset=await read(relative(path,node.value));if(!asset||asset.kind!=='asset')throw new Error(uiText('themes.missing',{arg0:node.value}));assetBytes+=asset.content.length;if(cssBytes+assetBytes>32*1024*1024)throw new Error(uiText('themes.tooLarge'));node.value=asset.content;}decl.value=values.toString();
   }
   return root.toString();
  };
  // Overrides are separate imports so their @imports remain legal, in cascade order.
- const layers:string[]=[];if(entry)layers.push(await load(entry,[]));
+ const layers:string[]=[];
+ if(await read('default-fonts.css'))layers.push(await load('default-fonts.css',[]));
+ if(entry && entry!=='default-fonts.css')layers.push(await load(entry,[]));
  for(const path of ['base.user.css',...(entry?[entry.replace(/\.css$/,'.user.css')]:[])]){if(await read(path))layers.push(await load(path,[]));}
  return layers.map(css=>`@import url("${cssUrl(css)}");`).join('\n');
 }

@@ -1,6 +1,6 @@
 # Maple Mono CN
 
-此目录内置 Maple Mono CN v7.9 的 Regular（400）和 Bold（700），供 KankanBan 的等宽文本使用。两份文件保留官方字体的全部字符，不依赖用户安装字体，也不从 CDN 动态加载。
+此目录保存默认主题使用的 Maple Mono CN v7.9 的 Regular（400）和 Bold（700），由主题 CSS 决定是否使用。首次启动时随 font.css、OFL.txt 放入应用主题目录 fonts/maple-mono-cn/；前端不再直接导入字体。两份文件保留官方字体的全部字符，不依赖用户安装字体，也不从 CDN 动态加载。
 
 - 官方仓库：https://github.com/subframe7536/maple-font
 - 固定版本：https://github.com/subframe7536/maple-font/releases/tag/v7.9
@@ -35,7 +35,7 @@ New-Item -ItemType Directory -Force -Path artifacts/maple-font-v7.9 | Out-Null
 Invoke-WebRequest -Uri 'https://github.com/subframe7536/maple-font/releases/download/v7.9/MapleMono-CN.zip' -OutFile artifacts/maple-font-v7.9/MapleMono-CN.zip
 python -m pip install --target artifacts/maple-font-v7.9/python-packages 'fonttools[woff]==4.61.1' 'brotli==1.2.0'
 $env:PYTHONPATH = (Resolve-Path artifacts/maple-font-v7.9/python-packages).Path
-python KankanBan/src/assets/fonts/maple-mono-cn/convert.py artifacts/maple-font-v7.9/MapleMono-CN.zip
+python KankanBan/src/themes/fonts/maple-mono-cn/convert.py artifacts/maple-font-v7.9/MapleMono-CN.zip
 ```
 
 `convert.py` 先核对原包 SHA256，再在转换前后比较完整 Unicode 映射、字形顺序、名称记录和字重，并检查简繁中文及日文代表字。输出包含源 TTF 与成品 WOFF2 的大小、SHA256 和校验统计。没有裁剪字体，也没有修改字形。
