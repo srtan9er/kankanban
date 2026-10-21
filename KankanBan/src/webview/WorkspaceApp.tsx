@@ -344,13 +344,12 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
         <button className="add-card floating-add-card" aria-label={uiText("webview/WorkspaceApp.text021")} title={uiText("webview/WorkspaceApp.text021")} onClick={() => create(entry.id)}><AddIcon/></button>
       </section>;
     })}</div>;
-    if (layout === 'plane') return <CanvasViewport drawing={state.cards.get(parent)!.doodle ?? emptyInk('doodle')} onDrawing={(document,before)=>send({kind:'doodle-update',id:parent,document,before})} dragBindings={dragBindings} key={parent} parent={parent} nativeDrag={!!startDrag}
+    if (layout === 'plane') return <CanvasViewport drawing={state.cards.get(parent)!.doodle ?? emptyInk('doodle')} savedView={c.view.canvasViews?.[windowId??'main']?.[parent]} onView={view=>send({kind:'canvas-view',windowId:windowId??'main',cardId:parent,view})} onDrawing={(document,before,frame)=>send({kind:'doodle-update',id:parent,document,before,...(frame?{frame}:{})})} dragBindings={dragBindings} key={parent} parent={parent} nativeDrag={!!startDrag}
       entries={entries.map((entry,i)=>'x' in entry ? entry : {id:entry.id,x:i*244,y:32,w:220,h:120,z:i})}
       visibleIds={new Set(visible.map(entry=>entry.id))}
       renderCard={id=>compact(id,parent,Math.max(0,entries.findIndex(entry=>entry.id===id)))}
-      onRebase={(offset,period,viewport)=>send({kind:'canvas-rebase',parent,offset,period,viewport})}
-      onCreate={(x,y)=>create(parent,undefined,{x,y})}
-      onCommit={(id,x,y,w,h,period)=>send({kind:'canvas-drop',id,parent,x,y,w,h,period})}/>;
+      onCreate={(x,y)=>send({kind:'create',parent,x,y})}
+      onCommit={(id,x,y,w,h,period,frame)=>send({kind:'canvas-drop',id,parent,x,y,w,h,period,...(frame?{frame}:{})})}/>;
     if(layout==='grid' || layout==='library')return <MasonryGrid className="card-collection grid-layout masonry-grid" {...dropProps(parent,entries.length)}>{visible.map(entry=>compact(entry.id,parent,entries.findIndex(child=>child.id===entry.id),true))}</MasonryGrid>;
     return <CardList horizontal={layout === 'plain' || layout === 'tabs'} className={`card-collection ${layout === 'ordered' ? 'vertical-card-list' : layout === 'plain' || layout === 'tabs' ? 'horizontal-card-list' : 'grid-layout'}`} {...dropProps(parent, entries.length)}>
       {visible.map((e, i) => compact(e.id, parent, entries.findIndex(child => child.id === e.id)))}

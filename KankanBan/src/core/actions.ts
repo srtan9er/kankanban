@@ -1,3 +1,4 @@
+import {linkPresentedInk,validCanvasFrame,type CanvasFrame} from './canvas-frame.ts';
 import {ensureTables} from './table-markdown.ts';
 import {validInk,mergeInk,linkCanvasInk,projectInkCanvas,remapInkCards,type InkDocument} from './drawing.ts';
 import {validCardImages,copyCardImages,sameCardImages,type CardImage} from './card-images.ts';
@@ -15,14 +16,14 @@ import { collectSubtree } from './subtree.ts';
 import { isBoard } from './renderer.ts';
 export type Action =
   | { kind: 'create'; parent: string | null; title?: string; layout?: Layout; prefab?: boolean; x?: number; y?: number; content?:string|undefined;type?:string|null|undefined;plane?:PlanePlacement|undefined }
-  | {kind:'doodle-update';id:string;document:InkDocument;before?:InkDocument}
+  | {kind:'doodle-update';id:string;document:InkDocument;before?:InkDocument;frame?:CanvasFrame}
   | {kind:'images-update';id:string;images:CardImage[];before?:CardImage[]}
   | {kind:'images-append';id:string;images:CardImage[];beforeContent?:string|undefined;offset?:number|undefined}
   | { kind: 'edit'; id: string; field: 'title' | 'content'; value: string;before?:string|undefined }
   | { kind: 'layout'; id: string; layout: Layout;placements?:NonNullable<Parameters<typeof setLayout>[3]>['placements'] }
   | { kind: 'presentation'; id: string; source: string | null }
   | { kind: 'canvas-rebase'; parent: string; offset: Point; period: PlaneSize; viewport: PlaneSize }
-  | { kind: 'canvas-drop'; id: string; parent: string; x: number; y: number; w?: number; h?: number;period?:PlaneSize }
+  | { kind: 'canvas-drop'; id: string; parent: string; x: number; y: number; w?: number; h?: number;period?:PlaneSize;frame?:CanvasFrame }
   | { kind: 'move'; id: string; parent: string | null; index: number; x?: number; y?: number;plane?:PlanePlacement|undefined }
   | { kind: 'instantiate'; id: string; parent: string | null; x?: number; y?: number }
   | { kind: 'prefab-sync'; id: string; target: 'prefab' | 'all' }
@@ -30,6 +31,7 @@ export type Action =
   | { kind: 'delete'; id: string }
   | { kind: 'undo'; expectedEventId?:string };
 export function executeAction(session: Session, action: Action): { createdId?: string } {
+  if((action.kind==='doodle-update'||action.kind==='canvas-drop')&&action.frame!==undefined&&!validCanvasFrame(action.frame))throw new Error(uiText('drawing.invalid'));
   if (action.kind === 'undo') { undoLast(session); return {}; }
   return transact(session, s => {
     rememberPrefabBases(s);
@@ -53,7 +55,9 @@ export function executeAction(session: Session, action: Action): { createdId?: s
       const period=action.kind==='canvas-drop' && action.parent===parent && action.period?action.period:{width:card.doodle.width,height:card.doodle.height};
       if(!Number.isFinite(period.width) || !Number.isFinite(period.height) || period.width<1 || period.height<1)throw new Error(uiText('core/actions.text011'));
       const entries=(s.state.children.get(parent) ?? []) as PlaneEntry[];
-      const linked=linkCanvasInk(entries,card.doodle,period);setField(s,parent,'/doodle',linked.document);
+      let frame=((action.kind==='doodle-update'&&action.id===parent)||(action.kind==='canvas-drop'&&action.parent===parent))?action.frame:undefined;
+      if(frame&&result.createdId&&action.kind==='canvas-drop'){frame={offsets:{...frame.offsets,[`card:${result.createdId}`]:frame.offsets[`card:${action.id}`]??{x:0,y:0}}};}
+      const linked=frame?linkPresentedInk(entries,card.doodle,frame):linkCanvasInk(entries,card.doodle,period);setField(s,parent,'/doodle',linked.document);
       for(const [index,entry] of linked.entries.entries())if(entry.x!==entries[index]!.x || entry.y!==entries[index]!.y)moveCard(s,entry.id,parent,index,entry);
     }
     return result;

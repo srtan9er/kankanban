@@ -1,4 +1,5 @@
 export type CanvasPick = {
+ offsetX?:number;offsetY?:number;
  parent:string; tileX:number; tileY:number; periodWidth:number; periodHeight:number;
  grabX:number; grabY:number; width:number; height:number;
 };
@@ -10,7 +11,7 @@ export function canvasPick(target:HTMLElement,x:number,y:number):CanvasPick|unde
  if(!card || !viewport) return undefined;
  const rect=card.getBoundingClientRect();
  const scale=Number(viewport.dataset.canvasZoom ?? 1) || 1;
- return {parent:viewport.dataset.dropParent ?? '',tileX:Number(card.dataset.tileX ?? 0),tileY:Number(card.dataset.tileY ?? 0),
+ return {offsetX:Number(card.dataset.canvasOffsetX??Number(card.dataset.tileX??0)*Number(viewport.dataset.canvasPeriodWidth??1)),offsetY:Number(card.dataset.canvasOffsetY??Number(card.dataset.tileY??0)*Number(viewport.dataset.canvasPeriodHeight??1)),parent:viewport.dataset.dropParent ?? '',tileX:Number(card.dataset.tileX ?? 0),tileY:Number(card.dataset.tileY ?? 0),
   periodWidth:Number(viewport.dataset.canvasPeriodWidth ?? 1),periodHeight:Number(viewport.dataset.canvasPeriodHeight ?? 1),
   grabX:(x-rect.left)/scale,grabY:(y-rect.top)/scale,width:rect.width/scale,height:rect.height/scale};
 }

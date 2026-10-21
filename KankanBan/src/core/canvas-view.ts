@@ -55,7 +55,8 @@ export class CanvasPresentation{
   const inherited=new Map<string,Point>();for(const g of this.groups){const offset=this.offsets.get(g.key)??{x:0,y:0};for(const member of g.members)inherited.set(member,offset);}
   this.groups=groupsOf(entries,ink);this.offsets=new Map(this.groups.map(g=>[g.key,this.offsets.get(g.key)??g.members.map(member=>inherited.get(member)).find((p):p is Point=>!!p)??{x:0,y:0}]));this.retile();
  }
- seedStroke(id:string,offset:Point):void{const group=this.groups.find(g=>g.members.includes(keyStroke(id)));if(group)this.offsets.set(group.key,{...offset});}
+ seedMember(member:string,offset:Point):boolean{const group=this.groups.find(g=>g.members.includes(member));if(!group)return false;if(group.key===member)this.offsets.set(group.key,{...offset});return true;}
+ seedStroke(id:string,offset:Point):void{this.seedMember(keyStroke(id),offset);}
  entityOffsets():Record<string,Point>{return Object.fromEntries(this.copies().flatMap(copy=>copy.group.members.map(key=>[key,{...copy.offset}])));}
  snapshot():CanvasView{return {camera:{...this.camera},extent:{...this.extent},period:{...this.period},offsets:Object.fromEntries([...this.offsets].map(([key,p])=>[key,{...p}]))};}
 }

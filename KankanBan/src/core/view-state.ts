@@ -1,3 +1,4 @@
+import {validCanvasView,type CanvasView} from './canvas-view.ts';
 import {savedSnapDistance} from './window-snap.ts';
 import {isSkin,type SkinId} from './skins.ts';
 import {validThemeId} from './themes.ts';
@@ -50,6 +51,7 @@ export const DEFAULT_CARD_RADIUS = 10;
 export const MAX_CARD_RADIUS = 40;
 
 export type ViewState = {
+  canvasViews?:Record<string,Record<string,CanvasView>>;
   windowSnapDistance?:number;
   markdownEditor?:MarkdownEditorOptions;
   extensions?:Record<string,import('../extensions/registry.ts').ExtensionConfig>;
@@ -208,6 +210,7 @@ export function isWindowOpen(view: ViewState, windowId: CardId): boolean {
 
 /** 磁盘上的形状 —— 用宽松类型读，因为要容忍**旧版本**的文件。 */
 type StoredViewState = {
+  canvasViews?:unknown;
   windowSnapDistance?:unknown;
   markdownEditor?:unknown;
   extensions?:ViewState['extensions'];
@@ -249,6 +252,7 @@ export function readViewState(root: string, ops: FsOps = defaultFsOps()): ViewSt
 
   return {
     version: 2,
+    ...(parsed.canvasViews===undefined?{}:{canvasViews:readCanvasViews(parsed.canvasViews)}),
     ...(parsed.windowSnapDistance===undefined?{}:{windowSnapDistance:savedSnapDistance(parsed.windowSnapDistance)}),
     ...(parsed.markdownEditor===undefined?{}:{markdownEditor:markdownEditorOptions(parsed.markdownEditor)}),
     ...(parsed.extensions && typeof parsed.extensions==='object' && !Array.isArray(parsed.extensions)?{extensions:Object.fromEntries(Object.entries(parsed.extensions).filter(([id,value])=>/^[a-z][a-z0-9-]{0,63}$/.test(id) && value && typeof value.installed==='boolean' && typeof value.enabled==='boolean' && value.config && typeof value.config==='object' && !Array.isArray(value.config)))}:{}),
@@ -268,4 +272,9 @@ export function readViewState(root: string, ops: FsOps = defaultFsOps()): ViewSt
 export function writeViewState(root: string, view: ViewState, ops: FsOps = defaultFsOps()): void {
   ops.mkdirp(joinPath(root, KKB_DIR));
   writeAtomic(ops, viewPath(root), `${JSON.stringify(view, null, 2)}\n`);
+}
+
+function readCanvasViews(value:unknown):NonNullable<ViewState["canvasViews"]>{
+ if(!value||typeof value!=="object"||Array.isArray(value))return {};
+ return Object.fromEntries(Object.entries(value).slice(0,1000).filter(([id,v])=>id.length<=220&&v&&typeof v==="object"&&!Array.isArray(v)).map(([id,v])=>[id,Object.fromEntries(Object.entries(v as Record<string,unknown>).slice(0,1000).filter(([card,view])=>card.length<=220&&validCanvasView(view)) as [string,CanvasView][])]));
 }

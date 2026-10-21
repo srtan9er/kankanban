@@ -46,20 +46,20 @@ export function useInk(initial:InkDocument,onCommit?:((next:InkDocument,before:I
   a.onActive?.(false);
  };
  useEffect(()=>()=>{const a=active.current;active.current=null;a?.stop?.();if(a?.target.hasPointerCapture(a.id))a.target.releasePointerCapture(a.id);},[]);
- const handlers=(point:(e:ReactPointerEvent)=>{x:number;y:number},onActive:((value:boolean)=>void)|undefined=undefined,button=0)=>({
+ const handlers=(point:(e:ReactPointerEvent)=>{x:number;y:number},onActive:((value:boolean)=>void)|undefined=undefined,button=0,hit:((stroke:InkStroke,point:{x:number;y:number})=>boolean)=(stroke,point)=>hitInk(stroke,point,10))=>({
   onPointerDown:(e:ReactPointerEvent)=>{
    if(e.button!==button)return;e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);
    const at=point(e),p={x:Math.round(at.x*100)/100,y:Math.round(at.y*100)/100},before=current.current,stroke:InkStroke={id:crypto.randomUUID(),color:PENCIL_COLOR,width:PENCIL_WIDTH,points:[p,{x:p.x+.01,y:p.y+.01}]};
    active.current={id:e.pointerId,before,stroke,tool,target:e.currentTarget,onActive};
    active.current.stop=watchDragRelease(e.currentTarget,e.pointerId,e.buttons,finish);onActive?.(true);
-   show(tool==='pen'?{...before,strokes:[...before.strokes,stroke]}:{...before,strokes:before.strokes.filter(s=>!hitInk(s,p,10))});
+   show(tool==='pen'?{...before,strokes:[...before.strokes,stroke]}:{...before,strokes:before.strokes.filter(s=>!hit(s,p))});
   },
   onPointerMove:(e:ReactPointerEvent)=>{
    const a=active.current;if(!a || e.pointerId!==a.id)return;e.preventDefault();e.stopPropagation();const at=point(e),p={x:Math.round(at.x*100)/100,y:Math.round(at.y*100)/100};
    if(a.tool==='pen'){
     const last=a.stroke.points.at(-1)!;if(Math.hypot(p.x-last.x,p.y-last.y)<.6 || a.stroke.points.length>=20000)return;
     a.stroke={...a.stroke,points:[...a.stroke.points,p]};show({...current.current,strokes:current.current.strokes.map(s=>s.id===a.stroke.id?a.stroke:s)});
-   }else show({...current.current,strokes:current.current.strokes.filter(s=>!hitInk(s,p,10))});
+   }else show({...current.current,strokes:current.current.strokes.filter(s=>!hit(s,p))});
   },
   onPointerUp:(e:ReactPointerEvent)=>{if(active.current?.id!==e.pointerId)return;e.stopPropagation();finish();},
   onPointerCancel:(e:ReactPointerEvent)=>{const a=active.current;if(a && e.pointerId===a.id){active.current=null;a.stop?.();if(a.target.hasPointerCapture(a.id))a.target.releasePointerCapture(a.id);show(a.before);a.onActive?.(false);}},

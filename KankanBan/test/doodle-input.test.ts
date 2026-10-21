@@ -72,6 +72,6 @@ test('preparing undo flushes canvas ink without creating a camera normalization 
   await act(async()=>root.render(createElement(CanvasViewport,{parent:'card',entries:[],visibleIds:new Set<string>(),renderCard:()=>null,onCommit:async()=>{},onCreate:()=>{},onRebase:async()=>{rebases++;},nativeDrag:false,dragBindings:{left:'pan',right:'window-desktop',combined:'window-fixed'},drawing:emptyInk('ink',300,200),onDrawing:async()=>{draws++;}})));
   await act(async()=>pen().click());const input=host.querySelector('[data-drawing-surface]')!;await act(async()=>{pointer(input,'pointerdown',0,1);pointer(input,'pointermove',-1,1,40,30);});
   const before=rebases;await act(async()=>{await prepareEditors({intent:'undo'});});assert.equal(draws,1);assert.equal(rebases,before,'preparing undo must preserve the viewport and the drawing transaction at the top of history');
-  await act(async()=>{await prepareEditors();});assert.ok(rebases>before,'ordinary close preparation must still normalize the viewport');
+  await act(async()=>{await prepareEditors();});assert.equal(rebases,before,'closing saves only the private view and must not normalize content');
  }finally{await act(async()=>root.unmount());host.remove();}
 });
