@@ -1,0 +1,9 @@
+.ui-icon { display:block; flex:none; margin:0; pointer-events:none; }
+/* Transparent in every state, even under generic window/theme hover rules. */
+#root button.disclosure-button,
+#root button.disclosure-button:hover,
+#root button.disclosure-button:active { display:grid; place-items:center; padding:0; border:0!important; background:transparent!important; box-shadow:none!important; }
+#root button.disclosure-button:focus-visible { outline:1px solid var(--palette-accent); outline-offset:1px; }
+#root button.disclosure-button > .ui-icon { width:14px; height:14px; }
+#root button.disclosure-button.image-collapsed-label,
+#root button.disclosure-button.table-collapsed-label { display:flex; align-items:center; gap:4px; text-align:left; }

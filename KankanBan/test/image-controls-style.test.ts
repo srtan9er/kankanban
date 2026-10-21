@@ -11,7 +11,7 @@ test('scrollports reserve separate space for the window grip and collapsed child
  assert.match(css,/horizontal-regions:has\(> \.child-region-collapsed\) > \.card-body-region\s*\{[^}]*margin-bottom:12px/);
  assert.match(css,/vertical-regions:has\(> \.child-region-collapsed\) > \.card-body-region\s*\{[^}]*margin-right:12px/);
 });
-test('only the current cell editor can scroll with a visible scrollbar, and minus stays left of trash',()=>{
+test('only the current cell editor can scroll with a visible scrollbar, and the fold control stays left of trash',()=>{
  const css=readFileSync(new URL('../src/webview/table-object.css',import.meta.url),'utf8');
  const dom=new JSDOM(`<style>${css}</style><div id="root"><div class="table-cell-content"></div><textarea class="table-cell-editor"></textarea><div class="image-edit-controls"><button class="table-collapse"><svg></svg></button></div></div>`);
  try{const content=dom.window.getComputedStyle(dom.window.document.querySelector('.table-cell-content')!);const editor=dom.window.getComputedStyle(dom.window.document.querySelector('.table-cell-editor')!);assert.equal(content.overflow,'clip');assert.equal(editor.overflow,'auto');assert.equal(editor.getPropertyValue('scrollbar-width'),'auto');

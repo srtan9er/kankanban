@@ -1,3 +1,4 @@
+import {Icon} from './icons/Icon.tsx';
 import {objectDragPaper} from './object-drag-paper.ts';
 import {passedDragThreshold,swallowDragClick} from './pointer-gesture.ts';
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
@@ -72,10 +73,10 @@ export const TableObject=forwardRef<TableHandle,Props>(function TableObject({pre
  const add=(axis:'rows'|'columns')=>{if(!selection)return;const anchor=selectedCell ?? selection.a;run(data=>insertTableTrack(data,axis,anchor));};
  const tools:ReactNode=<div className="table-tools" onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}>
   <div className="table-tool-buttons">
-   <button disabled={busy || !selection || data.cells.filter(cell=>selected(cell)).length<2} title={uiText('tables.merge')} aria-label={uiText('tables.merge')} onClick={()=>selection && run(data=>mergeTable(data,selection.a,selection.b))}><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><path d="M8 12h8m-3-3 3 3-3 3"/></svg></button>
-   <button disabled={busy || !selectedCell || selectedCell.rowSpan===1 && selectedCell.colSpan===1} title={uiText('tables.split')} aria-label={uiText('tables.split')} onClick={()=>selectedCell && run(data=>splitTable(data,data.cells.find(cell=>key(cell)===key(selectedCell))!))}><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><path d="M12 5v14M3 12h18"/></svg></button>
-   <button disabled={busy || !selectedCell} title={uiText('tables.addRow')} aria-label={uiText('tables.addRow')} onClick={()=>add('rows')}><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="11"/><path d="M12 17v6m-3-3h6M3 8h18"/></svg></button>
-   <button disabled={busy || !selectedCell} title={uiText('tables.addColumn')} aria-label={uiText('tables.addColumn')} onClick={()=>add('columns')}><svg viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="18"/><path d="M20 9v6m-3-3h6M8 3v18"/></svg></button>
+   <button disabled={busy || !selection || data.cells.filter(cell=>selected(cell)).length<2} title={uiText('tables.merge')} aria-label={uiText('tables.merge')} onClick={()=>selection && run(data=>mergeTable(data,selection.a,selection.b))}><Icon name="mergeCells"/></button>
+   <button disabled={busy || !selectedCell || selectedCell.rowSpan===1 && selectedCell.colSpan===1} title={uiText('tables.split')} aria-label={uiText('tables.split')} onClick={()=>selectedCell && run(data=>splitTable(data,data.cells.find(cell=>key(cell)===key(selectedCell))!))}><Icon name="splitCells"/></button>
+   <button disabled={busy || !selectedCell} title={uiText('tables.addRow')} aria-label={uiText('tables.addRow')} onClick={()=>add('rows')}><Icon name="addRow"/></button>
+   <button disabled={busy || !selectedCell} title={uiText('tables.addColumn')} aria-label={uiText('tables.addColumn')} onClick={()=>add('columns')}><Icon name="addColumn"/></button>
   </div>
 
  </div>;

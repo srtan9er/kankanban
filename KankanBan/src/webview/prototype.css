@@ -188,8 +188,8 @@ html, .proto-note {
 
 .proto-note .close:hover { background: var(--palette-danger-tint-20); color: var(--palette-background); }
 .proto-note .toggle:hover,
-.proto-note .pin:hover,
-.proto-note .collapse:hover { background: var(--palette-card-border-tint-60); color: var(--palette-text); }
+.proto-note .pin:hover { background: var(--palette-card-border-tint-60); color: var(--palette-text); }
+.proto-note .collapse:hover { color:var(--palette-text); }
 
 /* 未置顶：把图钉调淡，当前状态一眼可见 */
 .proto-note .pin.off { opacity: .35; }

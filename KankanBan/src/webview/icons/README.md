@@ -1,0 +1,37 @@
+# 界面图标库
+
+静态界面图标统一从 `Icon.tsx` 选取，图形只在 `glyphs.tsx` 定义。无需图标字体或外部运行时依赖。涂鸦笔迹、Git 提交关系图等动态内容继续按数据绘制，不属于图标。
+
+```tsx
+import {Icon, DisclosureIcon, type IconName} from './icons/Icon.tsx';
+
+<button aria-label={uiText('images.insert')}>
+  <Icon name="image" />
+</button>
+
+<button className="disclosure-button" aria-expanded={expanded}
+  aria-label={uiText(expanded ? 'markdown.collapseCode' : 'markdown.expandCode')}>
+  <DisclosureIcon expanded={expanded} />
+</button>
+```
+
+图标默认为 16px、1.5 单位描边，颜色来自按钮的 `currentColor`；大小可通过 `size` 或布局 CSS 调整。SVG 固定 `aria-hidden`、不获取焦点、不接收鼠标命中；功能名称、悬浮说明和事件留在按钮上，文字来自多语言表。按键命中范围和图形大小分别设置，不因图标变小而缩小按钮。
+
+展开／折叠必须使用 `DisclosureIcon`，不要自行选择或反转箭头：展开时显示向上折角（收起），折叠时显示向下折角（展开）。按钮使用 `disclosure-button`，在普通、悬浮和按下状态均无背景、边框及阴影，键盘焦点仍有轮廓。折叠的图片、表格保留其短名称，前方显示展开折角。
+
+## 可选名称
+
+| 类别 | 名称 |
+| --- | --- |
+| 展开与折叠 | `chevronUp`、`chevronDown`；业务代码用 `DisclosureIcon` |
+| 通用操作 | `add`、`trash`、`close`、`minimize`、`refresh`、`more` |
+| 正文与绘图 | `source`、`text`、`image`、`table`、`pencil`、`eraser` |
+| 图片／表格排版 | `layoutInline`、`layoutFloat`、`layoutOverlay`、`layoutUnderlay`、`layerUp`、`layerDown` |
+| 表格结构 | `mergeCells`、`splitCells`、`addRow`、`addColumn` |
+| Git | `gitRepo`、`gitBranch`、`gitSync`、`gitGraph`、`file`、`compare` |
+
+`IconName` 从注册表键自动推导，名称错误会在类型检查时报错。`AddIcon` 和 `GitIcon` 为现有调用保留的兼容入口，绘制仍委托给本库。其它历史文字符号后续按需迁移；本次已集中原有静态 SVG 控件，不改用户正文或绘图数据。
+
+## 新增图标
+
+先查现有名称，只有确实缺少含义时才在 `glyphs.tsx` 添加一项，并更新本目录清单。默认采用 24×24 坐标、无填充、1.5 描边；移入旧图形时可以保留原 viewBox，避免变形。使用主题变量，不写固定颜色，不带按钮底板。不要在业务组件中复制 SVG 路径、用 Unicode 字符代替新图标，或为同一动作新增另一份图形。

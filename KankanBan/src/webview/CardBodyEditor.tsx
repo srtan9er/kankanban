@@ -1,3 +1,4 @@
+import {Icon} from './icons/Icon.tsx';
 import {forwardRef,useContext,useEffect,useImperativeHandle,useLayoutEffect,useRef,useState,type RefObject,type PointerEvent as ReactPointerEvent} from 'react';
 import type {CardImage} from '../core/types.ts';
 import type {InkDocument} from '../core/drawing.ts';
@@ -110,7 +111,7 @@ export const CardBodyEditor=forwardRef<CardBodyEditorHandle,Props>(function Card
   else if(event.key==='Enter'&&!command){event.preventDefault();queueSource({markup:'\n'});}
   else if(['Backspace','Delete'].includes(event.key)||command&&(['a','b','i','z','y','t'].includes(key)||key==='x'&&event.shiftKey)){event.preventDefault();event.stopPropagation();queueSource({key:event.key,ctrl:event.ctrlKey,meta:event.metaKey,shift:event.shiftKey,alt:event.altKey});}
  }} onPointerDown={textPointerDown} aria-label={uiText('bodyEditor.label')} placeholder={uiText('bodyEditor.placeholder')} className="content"/>;
- const toggle=<button className="body-mode-toggle" type="button" disabled={blocked} aria-label={uiText(mode==='source'?'bodyEditor.visual':'bodyEditor.source')} title={uiText(mode==='source'?'bodyEditor.visual':'bodyEditor.source')} aria-pressed={mode==='source'} onPointerDown={event=>{event.preventDefault();event.stopPropagation();}} onClick={event=>{event.stopPropagation();switchMode();}}><svg viewBox="0 0 20 20" aria-hidden="true">{mode==='source'?<path d="M3 5h14M3 10h11M3 15h14"/>:<path d="m6 5-4 5 4 5m8-10 4 5-4 5M12 3 8 17"/>}</svg></button>;
+ const toggle=<button className="body-mode-toggle" type="button" disabled={blocked} aria-label={uiText(mode==='source'?'bodyEditor.visual':'bodyEditor.source')} title={uiText(mode==='source'?'bodyEditor.visual':'bodyEditor.source')} aria-pressed={mode==='source'} onPointerDown={event=>{event.preventDefault();event.stopPropagation();}} onClick={event=>{event.stopPropagation();switchMode();}}><Icon name={mode==='source'?'text':'source'}/></button>;
  return <div ref={viewport} className={`preview card-body-editor ${editing?'body-is-editing':''}`} data-body-editing={editing} data-editor-mode={mode}>
   <DrawingBody id={id} content={content} images={images} doodle={doodle??null} send={send} placeholder={uiText('bodyEditor.placeholder')} prepare={async()=>{remember();await prepare();}} extraTools={toggle} renderBody={editor} onInsertTable={insertTable} onInsertImages={insertImages} beforeImagePick={beforeImagePick}/>
  </div>;

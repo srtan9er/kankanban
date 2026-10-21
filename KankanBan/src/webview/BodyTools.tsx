@@ -1,3 +1,4 @@
+import {Icon} from './icons/Icon.tsx';
 import {Children,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {WindowBodyToolbarTarget} from './WindowBodyToolbar.ts';
 import {imageFileInputs,type ImageImportInput} from './image-input.ts';
@@ -39,8 +40,8 @@ export function BodyInsertPill({onImages,onTable,disabled=false,onError,beforeIm
  };
  const insertTable=async()=>{try{await onTable();}catch(error){onError?.(String(error));}};
  return <div className="ink-pill body-insert-pill" onPointerDown={event=>{event.preventDefault();event.stopPropagation();}} onClick={event=>event.stopPropagation()}>
-  <button type="button" className="image-create-button" aria-label={uiText('images.insert')} title={uiText('images.insertHint')} disabled={disabled || busy} onClick={chooseImages}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><circle cx="6.5" cy="7.5" r="1.5"/><path d="m3 15 5-5 3 3 2-2 4 4"/></svg></button>
-  <button type="button" className="table-create-button" aria-label={uiText('tables.create')} title={uiText('tables.createHint')} disabled={disabled || busy} onClick={()=>{void insertTable();}}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="1"/><path d="M2 8h16M8 2v16"/></svg></button>
+  <button type="button" className="image-create-button" aria-label={uiText('images.insert')} title={uiText('images.insertHint')} disabled={disabled || busy} onClick={chooseImages}><Icon name="image"/></button>
+  <button type="button" className="table-create-button" aria-label={uiText('tables.create')} title={uiText('tables.createHint')} disabled={disabled || busy} onClick={()=>{void insertTable();}}><Icon name="table"/></button>
   <input ref={input} className="body-image-file-input" type="file" hidden multiple accept=".png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif" disabled={disabled || busy} onChange={event=>{const files=[...(event.currentTarget.files ?? [])];event.currentTarget.value='';clearDialog();void insert(files);}}/>
  </div>;
 }

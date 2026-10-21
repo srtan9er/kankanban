@@ -1,3 +1,4 @@
+import {Icon} from './icons/Icon.tsx';
 import {watchDragRelease} from './drag-release.ts';
 import {registerEditor} from './drafts.ts';
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent,type RefObject} from 'react';
@@ -69,8 +70,8 @@ export type InkController=ReturnType<typeof useInk>;
 export type DoodleTool='pen'|'eraser'|null;
 export function InkPill({mode,toggle}:{mode:DoodleTool;toggle:(tool:'pen'|'eraser')=>void}) {
  return <div className="ink-pill" onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}>
-  <button type="button" aria-pressed={mode==='pen'} aria-label={uiText('drawing.pen')} title={uiText('drawing.pencilHint')} onClick={()=>toggle('pen')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 13 13 4l3 3-9 9-4 1zM11 6l3 3"/></svg></button>
-  <button type="button" aria-pressed={mode==='eraser'} aria-label={uiText('drawing.eraser')} title={uiText('drawing.eraserHint')} onClick={()=>toggle('eraser')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 12 7-8 6 5-7 8H7zM8 8l6 5M10 17h7"/></svg></button>
+  <button type="button" aria-pressed={mode==='pen'} aria-label={uiText('drawing.pen')} title={uiText('drawing.pencilHint')} onClick={()=>toggle('pen')}><Icon name="pencil"/></button>
+  <button type="button" aria-pressed={mode==='eraser'} aria-label={uiText('drawing.eraser')} title={uiText('drawing.eraserHint')} onClick={()=>toggle('eraser')}><Icon name="eraser"/></button>
  </div>;
 }
 /** Right press exits before the same event reaches the window's drag capture. */
