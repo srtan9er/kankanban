@@ -29,7 +29,7 @@ export function CanvasViewport({parent,entries,visibleIds,renderCard,onCommit,on
  const ink=useInk(drawing,(next,before)=>onDrawing({...next,width:latest.current.period.width,height:latest.current.period.height},before));
  const paintOrigin=useRef({x:0,y:0});
  const viewport=useRef<HTMLDivElement>(null);
- const mode=useDoodleMode(viewport,ink,undefined,()=>{settleView();frozenPeriod.current=latest.current.period;},()=>{void ink.flush().then(()=>scheduleNormalize(0)).catch(reason=>setError(String(reason)));});
+ const mode=useDoodleMode(viewport,ink,undefined,()=>{settleView();frozenPeriod.current=latest.current.period;},()=>{void ink.flush().then(()=>scheduleNormalize(0)).catch(reason=>setError(String(reason)));},parent);
  const drawingMode=editable && mode.mode!==null;
  useEffect(()=>{if(!editable && mode.mode)mode.toggle(mode.mode);},[editable,mode.mode]);
  const [,setOffset]=useState<Point>({x:0,y:0});

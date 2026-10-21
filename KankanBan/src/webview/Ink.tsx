@@ -1,3 +1,5 @@
+import {useContext} from 'react';
+import {UndoActions,type InkUndoResult} from './UndoControl.tsx';
 import {Icon} from './icons/Icon.tsx';
 import {watchDragRelease} from './drag-release.ts';
 import {registerEditor} from './drafts.ts';
@@ -35,7 +37,7 @@ export function useInk(initial:InkDocument,onCommit?:((next:InkDocument,before:I
   void writes.current.catch(()=>undefined);
  };
  const change=(next:InkDocument,before=current.current)=>{past.current.push(snapshot(before));if(past.current.length>40)past.current.shift();future.current=[];show(next);setRevision(v=>v+1);save(next,before);};
- const undo=()=>{if(active.current)return;const previous=past.current.pop()?.read();if(!previous)return;const before=current.current;future.current.push(snapshot(before));show(previous);setRevision(v=>v+1);save(previous,before);};
+ const undo=()=>{finish();const previous=past.current.pop()?.read();if(!previous)return;const before=current.current;future.current.push(snapshot(before));show(previous);setRevision(v=>v+1);save(previous,before);};
  const redo=()=>{if(active.current)return;const next=future.current.pop()?.read();if(!next)return;const before=current.current;past.current.push(snapshot(before));show(next);setRevision(v=>v+1);save(next,before);};
  const finish=()=>{
   const a=active.current;if(!a)return;active.current=null;a.stop?.();
@@ -64,7 +66,8 @@ export function useInk(initial:InkDocument,onCommit?:((next:InkDocument,before:I
   onLostPointerCapture:finish,
  });
  const rebase=(map:(doc:InkDocument)=>InkDocument)=>{const before=current.current,oldPast=past.current,oldFuture=future.current,oldAcknowledged=acknowledged.current;acknowledged.current=map(acknowledged.current);show(map(before));past.current=past.current.map(doc=>deferredInk(doc,map));future.current=future.current.map(doc=>deferredInk(doc,map));return()=>{show(before);past.current=oldPast;future.current=oldFuture;acknowledged.current=oldAcknowledged;};};
- return {getDocument:()=>current.current,retry:()=>save(current.current,acknowledged.current),document,tool,setTool,undo,redo,canUndo:past.current.length>0,canRedo:future.current.length>0,handlers,rebase,error,flush:()=>{finish();return writes.current;},isBusy:()=>!!active.current || pending.current>0,revision};
+ const undoWith=async(run:()=>Promise<InkUndoResult|null>)=>{finish();await writes.current;const result=await run();if(!result)return;future.current.push(snapshot(result.before));past.current=[];acknowledged.current=result.after;show(result.after);setRevision(v=>v+1);};
+ return {undoWith,getDocument:()=>current.current,retry:()=>save(current.current,acknowledged.current),document,tool,setTool,undo,redo,canUndo:past.current.length>0,canRedo:future.current.length>0,handlers,rebase,error,flush:()=>{finish();return writes.current;},isBusy:()=>!!active.current || pending.current>0,revision};
 }
 export type InkController=ReturnType<typeof useInk>;
 export type DoodleTool='pen'|'eraser'|null;
@@ -75,7 +78,9 @@ export function InkPill({mode,toggle}:{mode:DoodleTool;toggle:(tool:'pen'|'erase
  </div>;
 }
 /** Right press exits before the same event reaches the window's drag capture. */
-export function useDoodleMode(host:RefObject<HTMLElement|null>,ink:InkController,prepare?:()=>Promise<unknown>,entered?:()=>void,exited?:()=>void) {
+export function useDoodleMode(host:RefObject<HTMLElement|null>,ink:InkController,prepare?:()=>Promise<unknown>,entered?:()=>void,exited?:()=>void,cardId?:string) {
+ const undoActions=useContext(UndoActions),latest=useRef({ink,undoActions,cardId});latest.current={ink,undoActions,cardId};
+ const undoQueue=useRef(Promise.resolve());
  const [mode,setMode]=useState<DoodleTool>(null),[error,setError]=useState('');
  const active=useRef<DoodleTool>(null),activation=useRef(0);
  const leave=()=>{activation.current++;active.current=null;setMode(null);exited?.();void ink.flush().catch(e=>setError(String(e)));};
@@ -93,8 +98,9 @@ export function useDoodleMode(host:RefObject<HTMLElement|null>,ink:InkController
    event.preventDefault();leave();
   };
   const keys=(event:KeyboardEvent)=>{
+   if(event.isComposing||event.altKey)return;
    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();leave();}
-   else if((event.ctrlKey || event.metaKey) && ['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopPropagation();if(event.shiftKey || event.key.toLowerCase()==='y')ink.redo();else ink.undo();}
+   else if((event.ctrlKey || event.metaKey) && ['z','y'].includes(event.key.toLowerCase())){event.preventDefault();event.stopPropagation();const redo=event.shiftKey||event.key.toLowerCase()==='y';undoQueue.current=undoQueue.current.catch(()=>undefined).then(async()=>{const {ink,undoActions,cardId}=latest.current;if(redo){ink.redo();await ink.flush();}else if(undoActions&&cardId)await ink.undoWith(()=>undoActions.undoInk(cardId));else{ink.undo();await ink.flush();}}).catch(reason=>setError(String(reason)));}
   };
   document.addEventListener('pointerdown',exitClick,true);document.addEventListener('mousedown',exitClick,true);document.addEventListener('pointermove',exitClick,true);document.addEventListener('mousemove',exitClick,true);document.addEventListener('keydown',keys,true);
   return()=>{document.removeEventListener('pointerdown',exitClick,true);document.removeEventListener('mousedown',exitClick,true);document.removeEventListener('pointermove',exitClick,true);document.removeEventListener('mousemove',exitClick,true);document.removeEventListener('keydown',keys,true);};

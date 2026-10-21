@@ -22,7 +22,7 @@ export function DrawingBody({id,content,images=[],doodle,placeholder,send,prepar
   const bottom=Math.max(1,...document.strokes.map(stroke=>Math.max(...stroke.points.map(p=>p.y))+stroke.width+4));
   return send({kind:'doodle-update',id,document:{...document,width:extent.current.width,height:bottom},before});
  });
- const mode=useDoodleMode(host,ink,prepare);
+ const mode=useDoodleMode(host,ink,prepare,undefined,undefined,id);
  const insertTable=async()=>{
   if(!editable || modeBusy || inserting.current)return;
   inserting.current=true;setTableBusy(true);setTableError('');

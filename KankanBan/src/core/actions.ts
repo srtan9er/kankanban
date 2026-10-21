@@ -28,7 +28,7 @@ export type Action =
   | { kind: 'prefab-sync'; id: string; target: 'prefab' | 'all' }
   | { kind: 'detach'; id: string }
   | { kind: 'delete'; id: string }
-  | { kind: 'undo' };
+  | { kind: 'undo'; expectedEventId?:string };
 export function executeAction(session: Session, action: Action): { createdId?: string } {
   if (action.kind === 'undo') { undoLast(session); return {}; }
   return transact(session, s => {

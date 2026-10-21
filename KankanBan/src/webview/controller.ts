@@ -1,3 +1,4 @@
+import {undoPreview,type UndoPreview} from '../core/undo-preview.ts';
 import {callTool,validateToolCall} from '../mcp/tools.ts';
 import {readCard,setField} from '../core/workspace.ts';
 import {validCardImages,type CardImage} from '../core/card-images.ts';
@@ -31,7 +32,7 @@ export type Request = {kind:'theme';theme:string} | {kind:"extension-control";id
   | { kind: 'view'; id: string; cardId?:string; layout?:import('../core/types.ts').Layout; focus?: string; contentHeight?: number; childArea?: { width: number; height: number } };
 export type Snapshot = { cards: [string, Session['state']['cards'] extends Map<string, infer V> ? V : never][];
   children: [string, Session['state']['children'] extends Map<string, infer V> ? V : never][];
-  seq: number; view: ViewState; undoCount: number; revision: number };
+  seq: number; view: ViewState; undoCount: number; revision: number; undo?:UndoPreview|null; lastUndo?:UndoPreview|null };
 export const READ_ONLY_MCP_TOOLS=new Set(['read_operations','ack_operations','read_tree','read_card','list_children','search','get_doodle','get_card_location','get_workspace','list_windows','inspect_window','capture_window']);
 
 export class WorkspaceController {
@@ -71,6 +72,8 @@ export class WorkspaceController {
   error = '';
   busy = false;
   undoCount = 0;
+  nextUndo:UndoPreview|null=null;
+  lastUndo:UndoPreview|null=null;
   session: Session;
   desktopDiagnostics?:{incoming:number;replied:number;failed:number;requests:{from:string;kind:string;stage:string;error?:string}[]};
   view: ViewState;
@@ -82,6 +85,7 @@ export class WorkspaceController {
     this.session = session; this.view = view; this.buffer = buffer; this.backend = backend;
     this.normalizeWindowFocus();
     this.undoCount = session.events.length;
+    this.nextUndo=undoPreview(session.state,session.events);
     this.journal=new OperationJournal(session.root,buffer.ops,session.clock,session.newId);
     this.journal.importEvents(session.events);
   }
@@ -100,11 +104,12 @@ export class WorkspaceController {
   private changed(): void { this.revision++; for (const fn of this.listeners) fn(); }
   getRevision = (): number => this.revision;
   snapshot(): Snapshot { return { cards: [...this.session.state.cards], children: [...this.session.state.children],
-    seq: this.session.state.lastAppliedSeq, view: this.view, undoCount: this.session.events.length, revision: this.revision }; }
+    seq: this.session.state.lastAppliedSeq, view: this.view, undoCount: this.session.events.length, revision: this.revision,undo:this.nextUndo,lastUndo:this.lastUndo }; }
   accept(snapshot: Snapshot): void {
     this.session.state = { cards: new Map(snapshot.cards), children: new Map(snapshot.children), lastAppliedSeq: snapshot.seq };
     this.view = snapshot.view;
     this.undoCount = snapshot.undoCount;
+    this.nextUndo=snapshot.undo??null;this.lastUndo=snapshot.lastUndo??null;
     this.changed();
   }
   execute(request: Request,beforeExecute?:()=>Promise<void>,desktopExecute?:(tool:string,args:Record<string,unknown>)=>Promise<unknown>): Promise<{ createdId?: string; createdWindowId?:string; toolResult?:unknown }> {
@@ -115,6 +120,8 @@ export class WorkspaceController {
       await beforeExecute?.();
       const eventCount=this.session.events.length;
       const previousEvents=[...this.session.events];
+      const undoing=undoPreview(this.session.state,previousEvents);
+      if(request.kind==='undo'&&request.expectedEventId&&request.expectedEventId!==undoing?.key)throw new Error(uiText('undo.changed'));
       let actor:Actor={kind:'user',id:'user',name:this.view.userSignature || uiText('collaboration.defaultUser')};
       if(request.kind==='mcp'){
         actor=validateActor(request.context?.actor,'ai');
@@ -274,12 +281,15 @@ export class WorkspaceController {
         this.journal.record(actor,request.kind==='mcp'?request.tool:request.kind,{request:compactChange(request.kind==='mcp'?request.args:request.kind==='images-import'?imageRequestSummary(request):request),events:compactChange(events),undone:compactChange(undone),eventKeys:events.map(eventKey)},this.session.events);
       }
       await this.buffer.flushTo(this.backend);
+      if(this.session.events.length<eventCount)this.lastUndo=undoing;
+      else if(this.session.events.length>eventCount)this.lastUndo=null;
       this.status = uiText("webview/controller.text001");
       this.undoCount = this.session.events.length;
+      this.nextUndo=undoPreview(this.session.state,this.session.events);
       return result;
     });
     this.queue = task.catch(error => { this.error = error instanceof Error ? error.message : String(error); this.status = uiText("webview/controller.text007"); })
-      .finally(() => { this.busy = false; this.changed(); });
+      .finally(() => { this.busy = false; this.nextUndo=undoPreview(this.session.state,this.session.events);this.changed(); });
     return task;
   }
   async flush(): Promise<void> { await this.queue; this.journal.sealPending();await this.buffer.flushTo(this.backend); }
