@@ -92,7 +92,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
   const [deleting, setDeleting] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [error, setError] = useState('');
-  const [managerCollapsed,setManagerCollapsed]=useState(false),[managerControlBusy,setManagerControlBusy]=useState(false);
+  const [managerCollapsed,setManagerCollapsed]=useState(false),[managerPinned,setManagerPinned]=useState(false),[managerControlBusy,setManagerControlBusy]=useState(false);
   const managerMain=useRef<HTMLElement>(null),managerExpandedHeight=useRef(0),managerCollapsedRef=useRef(false),managerControlFlight=useRef(false),managerPreservingEditor=useRef(false),managerModeRevision=useRef(0);
   const showManagerCollapsed=(collapsed:boolean)=>{
     if(collapsed&&!managerCollapsedRef.current){const height=managerMain.current?.getBoundingClientRect().height ?? 0;if(height>38)managerExpandedHeight.current=height;}
@@ -106,18 +106,22 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
   useEffect(()=>{
     if(cardId||!isTauri())return;
     let disposed=false,unlisten:(()=>void)|undefined;
-    const refresh=()=>{if(managerControlFlight.current)return;const revision=++managerModeRevision.current;void invoke<{collapsed:boolean;pinned:boolean;height?:number}|null>('window_preferences').then(preferences=>{if(preferences&&!disposed&&revision===managerModeRevision.current){if(preferences.collapsed&&managerExpandedHeight.current<=38&&typeof preferences.height==='number'&&Number.isFinite(preferences.height)&&preferences.height>38)managerExpandedHeight.current=preferences.height;showManagerCollapsed(preferences.collapsed);}}).catch(error=>{if(!disposed)setError(String(error));});};
+    const refresh=()=>{if(managerControlFlight.current)return;const revision=++managerModeRevision.current;void invoke<{collapsed:boolean;pinned:boolean;height?:number}|null>('window_preferences').then(preferences=>{if(preferences&&!disposed&&revision===managerModeRevision.current){if(preferences.collapsed&&managerExpandedHeight.current<=38&&typeof preferences.height==='number'&&Number.isFinite(preferences.height)&&preferences.height>38)managerExpandedHeight.current=preferences.height;showManagerCollapsed(preferences.collapsed);setManagerPinned(preferences.pinned);}}).catch(error=>{if(!disposed)setError(String(error));});};
     refresh();window.addEventListener('focus',refresh);
     void listen<{label:string}>('kkb:window-activated',event=>{if(event.payload.label==='main')refresh();}).then(stop=>{if(disposed)stop();else unlisten=stop;}).catch(error=>{if(!disposed)setError(String(error));});
     return()=>{disposed=true;window.removeEventListener('focus',refresh);unlisten?.();};
   },[cardId]);
-  const managerWindowAction=async(action:'collapse'|'minimize'):Promise<void>=>{
+  const managerWindowAction=async(action:'collapse'|'minimize'|'pin'):Promise<void>=>{
     if(cardId||managerControlFlight.current)return;
     managerControlFlight.current=true;setManagerControlBusy(true);++managerModeRevision.current;
     const before=managerCollapsedRef.current;let changed=false;
     try{
-      if(action==='minimize'||!before){managerPreservingEditor.current=true;await prepareEditors();await saveEditorAsync();await c.flush();managerPreservingEditor.current=false;}
-      if(action==='collapse'){
+      if(action==='minimize'||action==='collapse'&&!before){managerPreservingEditor.current=true;await prepareEditors();await saveEditorAsync();await c.flush();managerPreservingEditor.current=false;}
+      if(action==='pin'){
+        const pinned=!managerPinned;
+        if(isTauri())await invoke('set_note_mode',{pinned});
+        setManagerPinned(pinned);
+      }else if(action==='collapse'){
         // Freeze the existing content geometry before the native height changes.
         flushSync(()=>showManagerCollapsed(!before));changed=true;
         if(isTauri())await invoke('set_note_mode',{collapsed:!before});
@@ -358,6 +362,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
     <main ref={managerMain} style={!cardId&&managerCollapsed&&managerExpandedHeight.current?{'--manager-expanded-height':`${managerExpandedHeight.current}px`} as React.CSSProperties:undefined} data-scroll-owner={`${panel}:${location}`} {...fixedCanvasDrag} data-drop-parent={editable && !cardId && alive ? alive.id : undefined} className={`workspace-main proto-manager ${!cardId && alive ? "card-detail" : ""} ${alive?.isPrefab ? "prefab" : alive?.prefabRef ? "instance" : ""}`}>
       {!cardId && <div className="manager-navigation"><strong>{uiText("webview/WorkspaceApp.text006")}</strong><div className="manager-window-controls toolbar-capsule" onPointerDown={event=>{if(event.button===0){event.preventDefault();event.stopPropagation();}}}>
         <button className="manager-collapse disclosure-button" aria-expanded={!managerCollapsed} disabled={managerControlBusy} aria-pressed={managerCollapsed} aria-label={uiText(managerCollapsed?'windowControls.expand':'windowControls.collapse')} title={uiText(managerCollapsed?'windowControls.expand':'windowControls.collapse')} onClick={()=>void managerWindowAction('collapse')}><DisclosureIcon expanded={!managerCollapsed}/></button>
+        <button className="manager-pin" disabled={managerControlBusy} aria-pressed={managerPinned} aria-label={uiText(managerPinned?'webview/PrototypeNote.text006':'webview/PrototypeNote.text007')} title={uiText(managerPinned?'webview/PrototypeNote.text006':'webview/PrototypeNote.text007')} onClick={()=>void managerWindowAction('pin')}><Icon name={managerPinned?'pin':'pinOff'}/></button>
         <button className="manager-minimize" disabled={managerControlBusy} aria-label={uiText('windowControls.minimize')} title={uiText('windowControls.minimize')} onClick={()=>void managerWindowAction('minimize')}><Icon name="minimize"/></button>
         <button className="manager-close" disabled={managerControlBusy} aria-label={uiText('windowControls.closeApp')} title={uiText('windowControls.closeApp')} onClick={close}><Icon name="close"/></button>
       </div><div className="manager-tabs toolbar-capsule">{[['manager',uiText("webview/WorkspaceApp.text017")]].map(([id,title]) => <button key={id} className={location===id && panel==='cards'?'active':''} onClick={() => navigate(id!)}>{title}</button>)}<button className={panel==='extensions'?'active':''} onClick={()=>setPanel('extensions')}>{uiText("extensions.tab")}</button><button onClick={()=>setPanel('settings')}>{uiText("webview/WorkspaceApp.text024")}</button></div></div>}

@@ -449,6 +449,7 @@ html[data-window-kind=manager],html[data-window-kind=manager] body,html[data-win
 #root .manager-shell .manager-window-controls { order:2; display:flex; align-items:center; flex:none; gap:2px; }
 #root .manager-shell .manager-window-controls button { display:grid; place-items:center; flex:none; width:26px; height:26px; padding:0; border:0; border-radius:calc(var(--card-radius) * .6); background:transparent; color:var(--muted); }
 #root .manager-shell .manager-window-controls button:hover:not(:disabled) { background:var(--palette-card-tint-50); color:var(--text); }
+#root .manager-shell .manager-window-controls .manager-pin[aria-pressed=true] { color:var(--palette-accent); }
 #root .manager-shell .manager-window-controls svg { display:block; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
 #root .manager-shell .manager-window-controls .manager-close:hover:not(:disabled) { background:var(--palette-danger-tint-90); color:var(--palette-danger); }
 #root .manager-shell[data-manager-collapsed=true] { height:38px; max-height:38px; overflow:hidden; }

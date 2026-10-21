@@ -17,10 +17,10 @@ import {registerEditor} from '../src/webview/drafts.ts';
 
 Object.assign(globalThis,{MutationObserver:window.MutationObserver,CustomEvent:window.CustomEvent,requestAnimationFrame:(callback:FrameRequestCallback)=>setTimeout(()=>callback(0),0),cancelAnimationFrame:clearTimeout,ResizeObserver:class{observe(){}unobserve(){}disconnect(){}},OffscreenCanvas:class{getContext(){return {font:'',measureText:(text:string)=>({width:text.length*8})};}}});
 type NativeCall={command:string;args:Record<string,unknown>};
-async function fixture(native=false,initialCollapsed=false,preferenceHeight=660){
+async function fixture(native=false,initialCollapsed=false,preferenceHeight=660,initialPinned=false){
  const globalRecord=globalThis as unknown as Record<string,unknown>,windowRecord=window as unknown as Record<string,unknown>,previousGlobal=globalRecord.__TAURI_INTERNALS__,previousWindow=windowRecord.__TAURI_INTERNALS__,previousEvents=windowRecord.__TAURI_EVENT_PLUGIN_INTERNALS__;
- const calls:NativeCall[]=[],callbacks=new Map<number,(event:unknown)=>void>(),eventHandlers=new Map<string,number>();let callbackId=0,preferences={collapsed:initialCollapsed,pinned:false,height:preferenceHeight},failMode=false,initialPreferences:((value:typeof preferences)=>void)|undefined;
- if(native){const bridge={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback:(callback:(event:unknown)=>void)=>{callbacks.set(++callbackId,callback);return callbackId;},invoke:async(command:string,args:Record<string,unknown>={})=>{calls.push({command,args});if(command==='window_preferences'){if(initialCollapsed&&!initialPreferences)return new Promise<typeof preferences>(resolve=>{initialPreferences=resolve;});return {...preferences};}if(command==='set_note_mode'){if(failMode)throw new Error('native collapse failed');preferences={...preferences,collapsed:!!args.collapsed};}if(command==='plugin:event|listen'){eventHandlers.set(String(args.event),Number(args.handler));return Number(args.handler);}return null;}};globalRecord.__TAURI_INTERNALS__=bridge;windowRecord.__TAURI_INTERNALS__=bridge;windowRecord.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:()=>{}};}
+ const calls:NativeCall[]=[],callbacks=new Map<number,(event:unknown)=>void>(),eventHandlers=new Map<string,number>();let callbackId=0,preferences={collapsed:initialCollapsed,pinned:initialPinned,height:preferenceHeight},failMode=false,initialPreferences:((value:typeof preferences)=>void)|undefined;
+ if(native){const bridge={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback:(callback:(event:unknown)=>void)=>{callbacks.set(++callbackId,callback);return callbackId;},invoke:async(command:string,args:Record<string,unknown>={})=>{calls.push({command,args});if(command==='window_preferences'){if(initialCollapsed&&!initialPreferences)return new Promise<typeof preferences>(resolve=>{initialPreferences=resolve;});return {...preferences};}if(command==='set_note_mode'){if(failMode)throw new Error('native collapse failed');preferences={...preferences,...(typeof args.collapsed==='boolean'?{collapsed:args.collapsed}:{}),...(typeof args.pinned==='boolean'?{pinned:args.pinned}:{})};}if(command==='plugin:event|listen'){eventHandlers.set(String(args.event),Number(args.handler));return Number(args.handler);}return null;}};globalRecord.__TAURI_INTERNALS__=bridge;windowRecord.__TAURI_INTERNALS__=bridge;windowRecord.__TAURI_EVENT_PLUGIN_INTERNALS__={unregisterListener:()=>{}};}
  const buffer=createBufferedFs(),session=openSession('/manager-controls',{ops:buffer.ops}),id=createCard(session,{parentId:null,title:'Current card',content:'Initial'}),controller=new WorkspaceController(session,emptyViewState(),buffer,toAsync(createMemoryFs().ops));
  const execute=controller.execute.bind(controller);controller.execute=(request,...args)=>request.kind==='tutorial'?Promise.resolve({createdId:id}):execute(request,...args);
  const host=document.createElement('div'),root=createRoot(host);host.id='root';document.body.append(host);let closes=0;
@@ -28,9 +28,32 @@ async function fixture(native=false,initialCollapsed=false,preferenceHeight=660)
  if(initialPreferences){host.querySelector<HTMLElement>('main')!.getBoundingClientRect=()=>new window.DOMRect(0,0,600,38);await act(async()=>initialPreferences!({...preferences}));}
  const openBody=async()=>{await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.manager-tabs button')].find(button=>button.textContent===uiText('webview/WorkspaceApp.text024'))!.click());await act(async()=>[...host.querySelectorAll<HTMLButtonElement>('.settings-card button')].find(button=>button.textContent===uiText('webview/WorkspaceApp.reviewTutorial'))!.click());};
  const click=async(selector:string)=>act(async()=>{const button=host.querySelector<HTMLButtonElement>(selector);assert.ok(button,`${selector} is present`);button.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true,button:0,buttons:1}));button.click();});
- return {host,controller,session,id,calls,get closes(){return closes;},openBody,click,setPreferences:(collapsed:boolean)=>{preferences={...preferences,collapsed};},failMode:()=>{failMode=true;},activate:async()=>act(async()=>callbacks.get(eventHandlers.get('kkb:window-activated')!)?.({payload:{label:'main'}})),close:async()=>{await act(async()=>root.unmount());host.remove();for(const [record,key,value] of [[globalRecord,'__TAURI_INTERNALS__',previousGlobal],[windowRecord,'__TAURI_INTERNALS__',previousWindow],[windowRecord,'__TAURI_EVENT_PLUGIN_INTERNALS__',previousEvents]] as const){if(value===undefined)delete record[key];else record[key]=value;}}};
+ return {host,controller,session,id,calls,get closes(){return closes;},openBody,click,setPreferences:(collapsed:boolean,pinned=preferences.pinned)=>{preferences={...preferences,collapsed,pinned};},failMode:()=>{failMode=true;},activate:async()=>act(async()=>callbacks.get(eventHandlers.get('kkb:window-activated')!)?.({payload:{label:'main'}})),close:async()=>{await act(async()=>root.unmount());host.remove();for(const [record,key,value] of [[globalRecord,'__TAURI_INTERNALS__',previousGlobal],[windowRecord,'__TAURI_INTERNALS__',previousWindow],[windowRecord,'__TAURI_EVENT_PLUGIN_INTERNALS__',previousEvents]] as const){if(value===undefined)delete record[key];else record[key]=value;}}};
 }
 async function editSource(f:Awaited<ReturnType<typeof fixture>>){await f.openBody();await act(async()=>document.querySelector<HTMLButtonElement>('.body-mode-toggle')!.click());const editor=f.host.querySelector<HTMLDivElement>('[data-markdown-editor]:not([data-visual-editor])')!;setMarkdownEditorSelection(editor,7);const paste=new Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(paste,'clipboardData',{value:{getData:()=> ' dirty'}});await act(async()=>editor.dispatchEvent(paste));return editor;}
+
+test('manager pin toggles without leaving the active editor or changing collapse state',async()=>{
+ const f=await fixture();try{
+  const editor=await editSource(f);await f.click('.manager-pin');
+  const pin=f.host.querySelector('.manager-pin')!;assert.equal(pin.getAttribute('aria-pressed'),'true');assert.equal(pin.querySelector('svg')?.getAttribute('data-icon'),'pin');assert.equal(pin.getAttribute('title'),uiText('webview/PrototypeNote.text006'));
+  assert.equal(f.host.querySelector<HTMLElement>('.manager-shell')!.dataset.managerCollapsed,'false');assert.equal(f.host.querySelector('.card-body-editor')!.getAttribute('data-body-editing'),'true');assert.ok(f.host.querySelector('[data-markdown-editor]')===editor);assert.equal(readMarkdownEditor(editor),'Initial dirty');
+  await f.click('.manager-pin');assert.equal(pin.getAttribute('aria-pressed'),'false');assert.equal(pin.querySelector('svg')?.getAttribute('data-icon'),'pinOff');assert.equal(f.closes,0);
+ }finally{await f.close();}
+});
+
+test('manager restores its own pin and can unpin while remaining collapsed',async()=>{
+ const f=await fixture(true,true,660,true);try{
+  const pin=f.host.querySelector('.manager-pin');assert.ok(pin);assert.equal(pin.getAttribute('aria-pressed'),'true');assert.equal(pin.querySelector('svg')?.getAttribute('data-icon'),'pin');
+  await f.click('.manager-pin');assert.equal(pin.getAttribute('aria-pressed'),'false');assert.equal(f.host.querySelector<HTMLElement>('.manager-shell')!.dataset.managerCollapsed,'true');assert.deepEqual(f.calls.filter(call=>call.command==='set_note_mode').map(call=>call.args),[{pinned:false}]);
+  f.setPreferences(true,true);await act(async()=>window.dispatchEvent(new Event('focus')));assert.equal(pin.getAttribute('aria-pressed'),'true');assert.equal(f.calls.filter(call=>call.command==='set_note_mode').length,1);
+ }finally{await f.close();}
+});
+
+test('a native pin failure keeps the previous visible pin state and reports the error',async()=>{
+ const f=await fixture(true);try{
+  f.failMode();await f.click('.manager-pin');assert.equal(f.host.querySelector('.manager-pin')!.getAttribute('aria-pressed'),'false');assert.match(f.host.querySelector('[role=alert]')!.textContent!,/native collapse failed/);assert.equal(f.closes,0);
+ }finally{await f.close();}
+});
 
 test('manager browser fallback collapses only after saving and keeps source DOM, input state and scroll positions',async()=>{
  const f=await fixture();try{
@@ -38,7 +61,7 @@ test('manager browser fallback collapses only after saving and keeps source DOM,
   assert.equal(f.host.querySelector('.manager-collapse svg')!.getAttribute('data-icon'),'chevronUp');
   await f.click('.manager-collapse');const shell=f.host.querySelector<HTMLElement>('.manager-shell')!;assert.equal(shell.dataset.managerCollapsed,'true');assert.equal(f.host.querySelector('.manager-collapse svg')!.getAttribute('data-icon'),'chevronDown');assert.equal(f.host.querySelector('.manager-collapse')!.getAttribute('aria-expanded'),'false');assert.equal(f.session.state.cards.get(f.id)!.content,'Initial dirty');assert.ok(f.host.querySelector('[data-markdown-editor]')===editor);assert.equal(editor.getAttribute('contenteditable'),'true');assert.equal(pane.scrollTop,91);assert.equal(pane.scrollLeft,17);assert.equal(main.style.getPropertyValue('--manager-expanded-height'),'480px');assert.equal(JSON.stringify([...f.session.state.children]),beforeTree);assert.equal(f.closes,0);
   await f.click('.manager-collapse');assert.equal(shell.dataset.managerCollapsed,'false');assert.ok(f.host.querySelector('[data-markdown-editor]')===editor);assert.equal(readMarkdownEditor(editor),'Initial dirty');assert.equal(pane.scrollTop,91);assert.equal(editor.getAttribute('contenteditable'),'true');
-  assert.equal(f.host.querySelector('.manager-window-controls')!.querySelectorAll('button').length,3);await f.click('.manager-minimize');assert.equal(f.closes,0);await f.click('.manager-close');assert.equal(f.closes,1);
+  assert.equal(f.host.querySelector('.manager-window-controls')!.querySelectorAll('button').length,4);await f.click('.manager-minimize');assert.equal(f.closes,0);await f.click('.manager-close');assert.equal(f.closes,1);
  }finally{await f.close();}
 });
 
