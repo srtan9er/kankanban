@@ -34,6 +34,23 @@ async function mount(board=false,standaloneColumn=false){
  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);await act(async()=>root.render(createElement(WorkspaceApp,{controller:c,cardId:windowAnchor})));
  return {s,c,anchor,parent,id,host,close:async()=>{await act(async()=>root.unmount());host.remove();}};
 }
+
+test('truncated child titles show the full text immediately and dismiss without blocking a drag',async()=>{
+ const f=await mount();try{
+  const full='A long title with <markup> & characters';await act(async()=>f.c.execute({kind:'edit',id:f.id,field:'title',value:full}));
+  const title=f.host.querySelector<HTMLElement>(`[data-card-id="${f.id}"] .child-title-row h3`)!;
+  Object.defineProperties(title,{clientWidth:{configurable:true,value:80},scrollWidth:{configurable:true,value:300}});
+  await act(async()=>title.dispatchEvent(new MouseEvent('pointerover',{bubbles:true,clientX:20,clientY:30})));
+  const hint=document.querySelector<HTMLElement>('.child-title-hint');assert.ok(hint,'pointer entry creates the hint without advancing timers');assert.equal(hint.textContent,full);assert.equal(hint.getAttribute('role'),'tooltip');assert.equal(title.getAttribute('title'),null);assert.equal(hint.style.left,'32px');assert.equal(hint.querySelector('markup'),null);assert.equal(title.getAttribute('aria-describedby'),hint.id);
+  await act(async()=>window.dispatchEvent(new MouseEvent('pointermove',{clientX:40,clientY:50})));assert.equal(hint.style.left,'52px');
+  const press=new MouseEvent('pointerdown',{bubbles:true,cancelable:true,button:0});await act(async()=>title.dispatchEvent(press));assert.ok(!document.querySelector('.child-title-hint'));assert.equal(press.defaultPrevented,false);
+  Object.defineProperty(title,'scrollWidth',{configurable:true,value:40});await act(async()=>title.dispatchEvent(new MouseEvent('pointerover',{bubbles:true})));assert.ok(!document.querySelector('.child-title-hint'),'fitting titles need no duplicate hint');
+  Object.defineProperty(title,'scrollWidth',{configurable:true,value:300});await act(async()=>title.dispatchEvent(new MouseEvent('pointerover',{bubbles:true})));assert.ok(document.querySelector('.child-title-hint'));
+  await act(async()=>title.dispatchEvent(new MouseEvent('pointerout',{bubbles:true,relatedTarget:document.body})));assert.ok(!document.querySelector('.child-title-hint'));
+  await act(async()=>title.dispatchEvent(new MouseEvent('pointerover',{bubbles:true})));assert.ok(document.querySelector('.child-title-hint'));
+ }finally{await f.close();}
+ assert.ok(!document.querySelector('.child-title-hint'));
+});
 test('manager lists tree roots independently of desktop expansions and updates after reparenting',async()=>{
  const buffer=createBufferedFs(),session=openSession('/tree-manager',{ops:buffer.ops}),parent=createCard(session,{parentId:null,title:'Parent'}),child=createCard(session,{parentId:parent,title:'Child'}),other=createCard(session,{parentId:null,title:'Closed root'});
  const c=new WorkspaceController(session,emptyViewState(),buffer,toAsync(createMemoryFs().ops));

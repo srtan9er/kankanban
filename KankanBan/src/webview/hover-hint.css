@@ -1,0 +1,2 @@
+.hover-hint { position:fixed; z-index:2147483001; padding:4px 6px; border:1px solid var(--line); border-radius:3px; color:var(--text); background:var(--surface); box-shadow:var(--shadow); font-size:11px; line-height:1.3; white-space:nowrap; pointer-events:none; }
+.child-title-hint { max-width:min(360px,calc(100vw - 8px)); white-space:pre-wrap; overflow-wrap:anywhere; }
