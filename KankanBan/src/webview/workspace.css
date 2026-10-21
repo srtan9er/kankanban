@@ -559,6 +559,9 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 #root .proto-note .card-body-editor[data-body-editing="true"] .markdown-editor.content { cursor:text; user-select:text; }
 #root .edit-dialog .markdown-editor { width:100%; height:min(50vh,420px); padding:12px; border:1px solid var(--line); border-radius:6px; color:var(--text); background:var(--surface); font:13px/1.8 var(--md-mono-family,var(--kkb-mono-family)); }
 /* Keep undo scope visible without covering content, scrollbars or resize handles. */
-#root .history-notification { position:fixed; right:20px; bottom:20px; z-index:10000; max-width:min(420px,calc(100vw - 40px)); padding:10px 14px; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:var(--card-radius); box-shadow:0 4px 18px var(--palette-handle-shade-100-alpha-7); pointer-events:none; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+#root .history-notifications { position:fixed; right:20px; bottom:20px; z-index:10000; width:min(320px,calc(100vw - 40px)); display:grid; pointer-events:none; }
+#root .history-notification { grid-area:1/1; min-width:0; padding:10px 14px; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:var(--card-radius); box-shadow:0 4px 18px var(--palette-handle-shade-100-alpha-7); pointer-events:none; font-size:12px; line-height:1.5; overflow-wrap:anywhere; opacity:1; transform:translateY(calc(var(--notification-offset) * -1 * (100% + 8px))); transition:transform 200ms ease-out,opacity 200ms ease-out; }
+#root .history-notification.is-leaving { opacity:0; }
+@starting-style { #root .history-notification { opacity:0; transform:translateY(calc(var(--notification-offset) * -1 * (100% + 8px) + 12px)); } }
 #root .history-notification-action { font-weight:600; }
 #root .history-notification-card { margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:.75; }

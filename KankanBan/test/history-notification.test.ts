@@ -26,7 +26,43 @@ test('undo and redo notifications show action and card name without dumping Mark
   }
  }finally{await act(async()=>root.unmount());host.remove();}
 });
-test('history feedback is a passive transient notification, with no undo button or next-operation row',async()=>{
+test('notifications stack upward, keep three active messages, and fade the oldest on overflow',async context=>{
+ context.mock.timers.enable({apis:['setTimeout','Date']});
+ const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
+ const render=async(n:number)=>act(async()=>root.render(createElement(HistoryNotification,{notice:{key:`notice-${n}`,direction:'undo',entry:{key:`edit-${n}`,cardId:'a',kind:'修改正文',title:`Card ${n}`,detail:''}},manager:true})));
+ try{
+  await act(async()=>root.render(createElement(HistoryNotification,{notice:null,manager:true})));
+  for(let n=1;n<=4;n++)await render(n);
+  const active=()=>Array.from(host.querySelectorAll('.history-notification:not(.is-leaving)'));
+  assert.deepEqual(active().map(node=>node.querySelector('.history-notification-card')?.textContent),['Card 4','Card 3','Card 2']);
+  assert.deepEqual(active().map(node=>(node as HTMLElement).style.getPropertyValue('--notification-offset')),['0','1','2']);
+  assert.equal(host.querySelector('.is-leaving .history-notification-card')?.textContent,'Card 1');
+  await act(async()=>context.mock.timers.tick(200));
+  assert.equal(host.querySelectorAll('.history-notification').length,3);
+  await render(4);assert.equal(active().length,3,'repeated snapshot must not duplicate a notice');
+  for(let n=5;n<=10;n++)await render(n);
+  assert.equal(active().length,3);assert.equal(host.querySelectorAll('.is-leaving').length,1,'rapid input bounds exiting messages too');
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('each notification expires independently and fades before removal',async context=>{
+ context.mock.timers.enable({apis:['setTimeout','Date']});
+ const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
+ const render=async(n:number)=>act(async()=>root.render(createElement(HistoryNotification,{notice:{key:`expiry-${n}`,direction:'undo',entry:{key:`edit-${n}`,cardId:'a',kind:'修改正文',title:`Card ${n}`,detail:''}},manager:true,duration:1000})));
+ try{
+  await act(async()=>root.render(createElement(HistoryNotification,{notice:null,manager:true,duration:1000})));
+  await render(1);await act(async()=>context.mock.timers.tick(500));await render(2);
+  await act(async()=>context.mock.timers.tick(500));
+  assert.equal(host.querySelector('.is-leaving .history-notification-card')?.textContent,'Card 1');
+  assert.equal(host.querySelector('.history-notification:not(.is-leaving) .history-notification-card')?.textContent,'Card 2');
+  await act(async()=>context.mock.timers.tick(200));assert.equal(host.querySelectorAll('.history-notification').length,1);
+  await act(async()=>context.mock.timers.tick(300));assert.equal(host.querySelectorAll('.is-leaving').length,1);
+  await act(async()=>context.mock.timers.tick(200));assert.equal(host.querySelector('.history-notification'),null);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('history feedback is a passive transient notification, with no undo button or next-operation row',async context=>{
+ context.mock.timers.enable({apis:['setTimeout','Date']});
  const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
  try{
   await act(async()=>root.render(createElement(HistoryNotification,{notice:null,manager:true,duration:20})));
@@ -34,6 +70,7 @@ test('history feedback is a passive transient notification, with no undo button 
   const notice={key:'notice-1',direction:'undo' as const,entry:{key:'edit-1',cardId:'a',kind:'修改正文',title:'A',detail:'before → after'}};
   await act(async()=>root.render(createElement(HistoryNotification,{notice,manager:true,duration:20})));
   assert.match(host.querySelector('[role=status]')?.textContent??'',/已撤销.*修改正文.*A/);assert.equal(host.querySelector('button'),null);
-  await act(async()=>new Promise(resolve=>setTimeout(resolve,30)));assert.equal(host.querySelector('[role=status]'),null);
+  await act(async()=>context.mock.timers.tick(20));assert.ok(host.querySelector('.is-leaving'));
+  await act(async()=>context.mock.timers.tick(200));assert.equal(host.querySelector('[role=status]'),null);
  }finally{await act(async()=>root.unmount());host.remove();}
 });
