@@ -29,7 +29,7 @@ test('tutorial export replaces only the dedicated unlocked fixture after a check
   }
  }finally{const path=resolve(temp);if(path.startsWith(resolve(tmpdir())+sep)&&basename(path).startsWith('kkb-tutorial-test-'))rmSync(path,{recursive:true,force:true});}
 });
-test('modules keep materials local; only the unchanged D provider retains its step chain',()=>{
+test('modules keep materials local and Git uses a shallow task directory',()=>{
  const byId=new Map(tutorialCards.map(card=>[card.key,card]));
  for(const module of tutorialCards.filter(c=>c.role==='level')){
   const members=tutorialCards.filter(c=>c.level===module.key),steps=members.filter(c=>c.role==='step');
@@ -41,12 +41,9 @@ test('modules keep materials local; only the unchanged D provider retains its st
    continue;
   }
   assert.ok(steps.length>=5,module.key);
-  const first=tutorialCards.filter(c=>c.parent===module.key);assert.equal(first.filter(c=>c.role==='step').length,1);assert.equal(first.filter(c=>c.role==='practice').length,1);assert.equal(first.length,2);
-  let cursor=first.find(c=>c.role==='step'),visited=new Set<string>();
-  while(cursor){assert.ok(!visited.has(cursor.key));visited.add(cursor.key);assert.ok(uiText(cursor.content).length<=240,cursor.key);
-   const children=tutorialCards.filter(c=>c.parent===cursor!.key);assert.ok(children.length<=2);const next=children.filter(c=>c.role==='step');assert.ok(next.length<=1);cursor=next[0];
-  }
-  assert.equal(visited.size,steps.length,module.key);
+  const first=tutorialCards.filter(c=>c.parent===module.key);assert.equal(first.length,6);
+  assert.equal(members.length,7);
+  for(const topic of first){assert.equal(topic.role,'step');assert.equal(tutorialCards.some(c=>c.parent===topic.key),false);assert.doesNotMatch(uiText(topic.title),/下一步/);}
   for(const member of members){assert.ok(member.key===module.key||byId.get(member.parent!)?.level===module.key,member.key);if(member.prefabRef)assert.equal(byId.get(member.prefabRef)?.level,module.key);}
  }
 });
@@ -60,7 +57,7 @@ test('course has four faces and a valid graph, including the real prefab-library
  assert.deepEqual(tutorialCards.filter(c=>c.parent==='root').map(c=>c.key),['faceA','faceB','faceC','faceD']);
  for(const key of ['a1','a2','a3','a4','a5','a6','a7','a8','b1','b2','b3','b4','b5','c1','c2'])assert.ok(keys.has(key),key);
  for(const card of tutorialCards){assert.ok(card.parent===null||keys.has(card.parent)||card.parent==='003'&&card.isPrefab,card.key);assert.ok(uiText(card.title).trim());assert.ok(uiText(card.content).trim());}
- assert.equal(tutorialCards.filter(c=>c.parent==='faceA').length,9);assert.equal(tutorialCards.filter(c=>c.parent==='faceB').length,7);assert.equal(tutorialCards.filter(c=>c.parent==='faceC').length,2);
+ assert.equal(tutorialCards.filter(c=>c.parent==='faceA').length,9);assert.equal(tutorialCards.filter(c=>c.parent==='faceB').length,6);assert.equal(tutorialCards.filter(c=>c.parent==='faceC').length,2);
 });
 test('guide creation has valid tree, board columns, plane entries, named table and prefab practice',()=>{
  const disk=createMemoryFs(),s=openSession('/guide',{ops:disk.ops});const root=ensureTutorial(s);

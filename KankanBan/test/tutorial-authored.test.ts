@@ -7,6 +7,10 @@ import {openSession} from '../src/core/workspace.ts';
 import {createMemoryFs} from '../src/platform/memory-fs-ops.ts';
 import {validInk} from '../src/core/drawing.ts';
 
+test('the removed B undo chapter and its practice cards are not recreated',()=>{
+ assert.ok(tutorialCards.every(c=>!['b7','b7_a','b7_b'].includes(c.key)));
+});
+
 test('the authored edition retains renamed pages, deletions, ordering and the added task',()=>{
  const get=(key:string)=>tutorialCards.find(c=>c.key===key)!;
  assert.equal(uiText(get('a1').title),'1A · 第一张卡片！');

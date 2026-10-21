@@ -685,30 +685,6 @@ const coreCards:readonly TutorialCardTemplate[] = [
     "level": "b6"
   },
   {
-    "key": "b7",
-    "parent": "faceB",
-    "title": "tutorial.b7Title",
-    "content": "tutorial.b7Body",
-    "role": "level",
-    "level": "b7"
-  },
-  {
-    "key": "b7_a",
-    "parent": "b7",
-    "title": "tutorial.b7_aTitle",
-    "content": "tutorial.b7_aBody",
-    "role": "practice",
-    "level": "b7"
-  },
-  {
-    "key": "b7_b",
-    "parent": "b7",
-    "title": "tutorial.b7_bTitle",
-    "content": "tutorial.b7_bBody",
-    "role": "practice",
-    "level": "b7"
-  },
-  {
     "key": "faceC",
     "parent": "root",
     "title": "tutorial.faceCTitle",
