@@ -10,6 +10,22 @@ test('editor undo feedback carries bounded excerpts and no-op input emits no not
  editorHistoryFeedback(host,false,'old '.repeat(100),'new '.repeat(100));editorHistoryFeedback(host,true,'same','same');
  assert.equal(received.length,1);assert.equal(received[0]?.direction,'undo');assert.ok(received[0]!.before.length<=60);assert.ok(received[0]!.after.length<=60);
 });
+
+test('undo and redo notifications show action and card name without dumping Markdown changes',async()=>{
+ const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
+ const entry={key:'edit-body',cardId:'issue',kind:'修改正文',title:'问题汇总',detail:'1 请312312 - 1 - 2 - 3 asdf > 1123 → > 12312 **修改后正文**'};
+ try{
+  await act(async()=>root.render(createElement(HistoryNotification,{notice:null,manager:true})));
+  for(const direction of ['undo','redo'] as const){
+   await act(async()=>root.render(createElement(HistoryNotification,{notice:{key:direction,direction,entry},manager:true})));
+   const status=host.querySelector('[role=status]')!;
+   assert.equal(status.textContent,`${direction==='undo'?'已撤销':'已重做'}：修改正文问题汇总`);
+   assert.equal(status.querySelector('.history-notification-card')?.textContent,'问题汇总');
+   assert.ok(!status.textContent!.includes('312312'));
+   assert.ok(!status.textContent!.includes('→'));
+  }
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
 test('history feedback is a passive transient notification, with no undo button or next-operation row',async()=>{
  const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
  try{
