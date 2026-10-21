@@ -1,3 +1,4 @@
+import {Icon} from './icons/Icon.tsx';
 import {uiText} from '../i18n/text.ts';
 /**
  * 右键菜单与删除确认 —— ARCHITECTURE.md §3.3（右键菜单）、§3.5（创建）、§2.7（删除）。
@@ -58,7 +59,7 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element {
                 <button
                   type="button"
                   className={[
-                    'menu-item',
+                    'menu-item toolbar-button',
                     item.danger === true ? 'danger' : '',
                     item.active === true ? 'active' : '',
                   ]
@@ -66,8 +67,8 @@ export function ContextMenu(props: ContextMenuProps): JSX.Element {
                     .join(' ')}
                   onClick={() => onPick(item.id)}
                 >
-                  {/* 用字符而不是图标：不引图标库，也不怕字体缺失 */}
-                  <span className="menu-check">{item.active === true ? '✓' : ''}</span>
+                  {/* Decorative artwork comes from the shared icon catalogue. */}
+                  <span className="menu-check">{item.active === true ? <Icon name="check"/> : null}</span>
                   {item.label}
                 </button>
               </li>

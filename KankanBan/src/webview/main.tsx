@@ -20,6 +20,7 @@ import '../themes/fonts.css';
 import './platte.css';
 import './prototype.css';
 import './workspace.css';
+import './toolbar-capsules.css';
 import '../themes/defaults.css';
 
 installTabFocusGuard(document);

@@ -1,3 +1,4 @@
+import {Icon} from './icons/Icon.tsx';
 import {uiText} from '../i18n/text.ts';
 /**
  * 一个窗口的界面 —— ARCHITECTURE.md §3.1 的三区域、§3.2 的两种形态、§3.3 的手势。
@@ -205,7 +206,7 @@ export function CardWindow(props: CardWindowProps): JSX.Element {
             />
           )
           : <span className="compact-title">{child.title}</span>}
-        {child.hasChildren ? <span className="compact-more">▸</span> : null}
+        {child.hasChildren ? <span className="compact-more"><Icon name="chevronRight"/></span> : null}
         {/* 落区：把拖来的卡插到这一位 */ }
         <div
           className="drop-slot"
@@ -329,7 +330,7 @@ export function CardWindow(props: CardWindowProps): JSX.Element {
                     onDropChild(draggingId, model.children.length);
                   }}
                 >
-                  <span className="hint">{model.childrenMode === 'grid' ? '＋' : uiText("webview/CardWindow.text004")}</span>
+                  <span className="hint">{model.childrenMode === 'grid' ? <Icon name="add"/> : uiText("webview/CardWindow.text004")}</span>
                 </div>
               </div>
             )}

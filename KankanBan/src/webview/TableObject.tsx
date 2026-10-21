@@ -72,7 +72,7 @@ export const TableObject=forwardRef<TableHandle,Props>(function TableObject({pre
  const selectedCell=selection?data.cells.find(cell=>cell.row<=selection.a.row && cell.row+cell.rowSpan>selection.a.row && cell.col<=selection.a.col && cell.col+cell.colSpan>selection.a.col):undefined;
  const add=(axis:'rows'|'columns')=>{if(!selection)return;const anchor=selectedCell ?? selection.a;run(data=>insertTableTrack(data,axis,anchor));};
  const tools:ReactNode=<div className="table-tools" onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}>
-  <div className="table-tool-buttons">
+  <div className="table-tool-buttons toolbar-capsule">
    <button disabled={busy || !selection || data.cells.filter(cell=>selected(cell)).length<2} title={uiText('tables.merge')} aria-label={uiText('tables.merge')} onClick={()=>selection && run(data=>mergeTable(data,selection.a,selection.b))}><Icon name="mergeCells"/></button>
    <button disabled={busy || !selectedCell || selectedCell.rowSpan===1 && selectedCell.colSpan===1} title={uiText('tables.split')} aria-label={uiText('tables.split')} onClick={()=>selectedCell && run(data=>splitTable(data,data.cells.find(cell=>key(cell)===key(selectedCell))!))}><Icon name="splitCells"/></button>
    <button disabled={busy || !selectedCell} title={uiText('tables.addRow')} aria-label={uiText('tables.addRow')} onClick={()=>add('rows')}><Icon name="addRow"/></button>

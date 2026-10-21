@@ -24,13 +24,27 @@ import {Icon, DisclosureIcon, type IconName} from './icons/Icon.tsx';
 | 类别 | 名称 |
 | --- | --- |
 | 展开与折叠 | `chevronUp`、`chevronDown`；业务代码用 `DisclosureIcon` |
-| 通用操作 | `add`、`trash`、`close`、`minimize`、`refresh`、`more` |
+| 通用操作 | `add`、`trash`、`close`、`minimize`、`refresh`、`more`、`check`、`arrowLeft`、`chevronRight` |
+| 窗口与入口 | `pin`、`pinOff`、`share`、`import`、`eye`、`search` |
 | 正文与绘图 | `source`、`text`、`image`、`table`、`pencil`、`eraser` |
 | 图片／表格排版 | `layoutInline`、`layoutFloat`、`layoutOverlay`、`layoutUnderlay`、`layerUp`、`layerDown` |
 | 表格结构 | `mergeCells`、`splitCells`、`addRow`、`addColumn` |
 | Git | `gitRepo`、`gitBranch`、`gitSync`、`gitGraph`、`file`、`compare` |
 
-`IconName` 从注册表键自动推导，名称错误会在类型检查时报错。`AddIcon` 和 `GitIcon` 为现有调用保留的兼容入口，绘制仍委托给本库。其它历史文字符号后续按需迁移；本次已集中原有静态 SVG 控件，不改用户正文或绘图数据。
+`IconName` 从注册表键自动推导，名称错误会在类型检查时报错。`AddIcon` 和 `GitIcon` 为现有调用保留的兼容入口，绘制仍委托给本库。原有字符操作图标也已迁入，包括关闭、置顶、分享、新建、搜索、返回和确认。文字截断的省略号、路径分隔符与正文标点仍是文字，不改用户内容或绘图数据。
+
+## 菜单栏与工具栏
+
+共用外观位于 `../toolbar-capsules.css`。一组横向命令使用 `toolbar-capsule`，单个命令入口使用 `toolbar-button`；不要为每个工具重新定义圆角、底板与按钮居中方式。
+
+```tsx
+<div className="toolbar-capsule">
+  <button aria-label={uiText('images.insert')}><Icon name="image" /></button>
+  <button aria-label={uiText('tables.create')}><Icon name="table" /></button>
+</div>
+```
+
+胶囊圆角固定为 999px，独立于用户设置的卡片圆角；使用同一套主题边框、底色、悬浮和按下颜色。窗口控制、源码切换、插入、绘图、菜单／分享、同步及图片／表格每行工具沿用该外观。Git 保留两行上下文文字与文件列表结构，工具入口采用同款圆头。弹出菜单的操作行也使用圆头，但弹出容器保留内容空间。展开／折叠按钮仍没有自己的底板；拖动抓手、尺寸调节块与笔迹不是菜单图标，不改成胶囊。
 
 ## 新增图标
 

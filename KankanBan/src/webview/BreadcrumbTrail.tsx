@@ -1,3 +1,4 @@
+import {Icon} from './icons/Icon.tsx';
 import {uiText} from '../i18n/text.ts';
 import {useLayoutEffect,useRef,useState} from 'react';
 
@@ -10,7 +11,7 @@ export function BreadcrumbTrail({ids,titleOf,navigate}:{ids:readonly string[];ti
   const element=host.current,probe=measure.current;if(!element || !probe)return;
   const fit=()=>{
    const widths=[...probe.children].map(node=>node.getBoundingClientRect().width);
-   const total=Math.max(0,element.clientWidth-26),root=Math.min(widths[0] ?? 0,ids.length>1?total*.4:total);
+   const total=Math.max(0,element.clientWidth-32),root=Math.min(widths[0] ?? 0,ids.length>1?total*.4:total);
    let space=Math.max(0,total-root),start=ids.length;
    // Reserve the omission marker when not all ancestors can fit.
    const hidden=widths.slice(1).reduce((a,b)=>a+b,0)>space;
@@ -31,7 +32,7 @@ export function BreadcrumbTrail({ids,titleOf,navigate}:{ids:readonly string[];ti
   <button type="button" tabIndex={measuring?-1:0} title={titleOf(id)} aria-current={!measuring && index===ids.length-1?'page':undefined} onClick={()=>navigate(id)}>{titleOf(id)}</button>
  </span>;
  return <nav ref={host} className={`breadcrumb-trail ${ids.length===1?'breadcrumb-trail-single':''}`} aria-label={uiText("webview/BreadcrumbTrail.text001")}>
-  <button type="button" className="breadcrumb-back" disabled={ids.length<2} aria-label={uiText("webview/BreadcrumbTrail.back")} title={uiText("webview/BreadcrumbTrail.back")} onClick={()=>{const parent=ids.at(-2);if(parent)navigate(parent);}}>←</button>
+  <button type="button" className="breadcrumb-back toolbar-button" disabled={ids.length<2} aria-label={uiText("webview/BreadcrumbTrail.back")} title={uiText("webview/BreadcrumbTrail.back")} onClick={()=>{const parent=ids.at(-2);if(parent)navigate(parent);}}><Icon name="arrowLeft"/></button>
   {node(ids[0]!,0)}
   {first>1 && <span className="breadcrumb-omission" title={labels.slice(1,first).join(' / ')}>…</span>}
   <span className="breadcrumb-tail">{ids.slice(first).map((id,i)=>node(id,first+i))}</span>

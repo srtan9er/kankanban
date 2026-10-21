@@ -38,7 +38,7 @@ export function WorkspaceHistoryButton({current,busy,switchTo}:{current:string;b
   return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape);};
  },[open]);
  return <div className="workspace-history" ref={host}>
-  <button className="workspace-history-toggle" disabled={busy} aria-expanded={open} aria-haspopup="true" onClick={()=>setOpen(!open)}>{uiText('webview/WorkspaceApp.text025')}</button>
+  <button className="workspace-history-toggle toolbar-button" disabled={busy} aria-expanded={open} aria-haspopup="true" onClick={()=>setOpen(!open)}>{uiText('webview/WorkspaceApp.text025')}</button>
   {open && <div className="workspace-history-list" role="group" aria-label={uiText('webview/WorkspaceApp.recentWorkspaces')} onPointerDown={event=>event.stopPropagation()}>
    {history.map(path=><button key={path} title={path} disabled={busy} aria-current={canonical(path)===canonical(current)?'true':undefined} onClick={()=>{setOpen(false);void switchTo(path).catch(()=>{});}}>{workspaceFolderName(path)}</button>)}
   </div>}

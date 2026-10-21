@@ -687,7 +687,7 @@
     "text103": "Markdown 正文",
     "text104": "右键 / Esc / Ctrl+Enter 保存并退出",
     "text105": "放弃本次修改",
-    "text111": "＋ 开始",
+    "text111": "开始",
     "deleteHeading": "删除「{arg0}」？",
     "deleteSummary": "将删除这张卡片及其子卡，共 {arg0} 张。可以通过撤销恢复。",
     "deleteConfirm": "删除 {arg0} 张卡片",

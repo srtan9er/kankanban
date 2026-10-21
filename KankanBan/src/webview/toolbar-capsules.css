@@ -1,0 +1,82 @@
+/* Shared command groups. Card/document geometry never depends on this radius. */
+#root .toolbar-capsule {
+ display:inline-flex; flex:none; align-items:center; justify-content:center;
+ gap:0; padding:1px; border:1px solid var(--palette-handle-tint-40);
+ border-radius:999px; background:color-mix(in srgb,var(--palette-background) 80%,transparent);
+ overflow:hidden; max-width:100%;
+}
+#root .toolbar-capsule:empty { display:none; }
+#root .toolbar-capsule > button,
+#root .window-body-toolbar .toolbar-capsule > button,
+#root .image-layout-toolbar .toolbar-capsule > button,
+#root .manager-window-controls.toolbar-capsule > button {
+ position:static; inset:auto; display:inline-flex; flex:none;
+ align-items:center; justify-content:center; gap:5px;
+ min-width:24px; width:auto; height:24px; min-height:24px;
+ padding:0 6px; margin:0; border:0; border-radius:0;
+ color:inherit; background:transparent; line-height:1;
+}
+#root .toolbar-capsule > button + button { border-left:1px solid var(--palette-handle-tint-40); }
+#root .toolbar-capsule > button:hover:not(:disabled),
+#root button.toolbar-button:hover:not(:disabled) { background:color-mix(in srgb,var(--palette-accent) 10%,transparent); }
+#root .toolbar-capsule > button[aria-pressed=true],
+#root .toolbar-capsule > button.active,
+#root button.toolbar-button[aria-pressed=true] { color:var(--palette-accent); background:var(--palette-accent-tint-90); }
+#root .toolbar-capsule > button > .ui-icon { width:16px; height:16px; }
+#root .toolbar-capsule > button:focus-visible { outline-offset:-2px; }
+#root button.toolbar-button {
+ display:inline-flex; align-items:center; justify-content:center; gap:6px;
+ min-height:28px; padding:4px 10px; border:1px solid var(--palette-handle-tint-40);
+ border-radius:999px; background:color-mix(in srgb,var(--palette-background) 80%,transparent);
+}
+#root .body-mode-toggle.toolbar-button { width:28px; height:28px; padding:0; }
+
+/* Title controls form one capsule, outside the title input's text area. */
+#root .proto-note .window-control-group { position:absolute; right:5px; top:4px; z-index:1; }
+#root .proto-note .window-control-group > button { width:24px; padding:0; }
+#root .proto-note .window-control-group .pin[aria-pressed=true] { color:var(--palette-accent); }
+#root .proto-note .window-control-group .close:hover { color:var(--palette-danger); background:var(--palette-danger-tint-90); }
+#root .card-action-tools > button { width:24px; padding:0; }
+#root .manager-window-controls.toolbar-capsule > button { width:24px; padding:0; }
+#root .manager-tabs.toolbar-capsule > button { padding:0 10px; height:26px; }
+#root .prefab-sync-controls.toolbar-capsule { margin-left:auto; }
+
+/* The dock is a transparent positioning surface; each command row is a pill. */
+#root .image-layout-toolbar,
+#root .table-tools,
+#root .table-floating-dock[data-floating-object-tools] { padding:0; border:0; background:transparent; box-shadow:none; backdrop-filter:none; }
+#root .image-layout-toolbar .image-tool-row.toolbar-capsule { flex-wrap:nowrap; gap:0; }
+#root .image-layout-toolbar .toolbar-capsule > button,
+#root .table-tool-buttons.toolbar-capsule > button { width:24px; padding:0; }
+
+/* Popup surfaces retain room for their contents; their commands use round ends. */
+#root .action-menu > button,
+#root .layout-choices > button,
+#root .action-menu .layout-menu > summary,
+#root .workspace-history-list > button,
+#root .context-menu .menu-item { border-radius:999px; }
+#root .context-menu .menu-item { display:flex; align-items:center; justify-content:flex-start; gap:6px; }
+#root .layout-menu > summary { display:flex; align-items:center; gap:6px; list-style:none; }
+#root .layout-menu > summary::-webkit-details-marker,
+#root .git-change-heading summary::-webkit-details-marker { display:none; }
+#root .git-change-heading summary { list-style:none; }
+#root .layout-menu[open] > summary > .details-chevron { transform:rotate(180deg); }
+#root .menu-check > .ui-icon { width:14px; height:14px; }
+#root .breadcrumb-back > .ui-icon { width:14px; height:14px; }
+#root .breadcrumb-back.toolbar-button { width:28px; height:28px; min-width:28px; padding:0; }
+#root .empty-state > span { display:grid; place-items:center; }
+#root .search-field > .ui-icon { width:14px; height:14px; }
+#root .git-file-origin { display:flex; align-items:center; gap:4px; }
+#root .git-file-origin > .ui-icon { width:12px; height:12px; }
+
+/* Git retains its two-line context labels and file-list geometry. */
+#root .git-appbar { gap:6px; padding:6px; }
+#root .git-context-button.toolbar-button { border:1px solid var(--git-divider); height:auto; min-height:42px; }
+#root .git-sync-control.toolbar-capsule > button { height:40px; min-height:40px; }
+#root .git-sync-control.toolbar-capsule > .git-sync-main { flex:1; min-width:0; padding:4px 10px; }
+#root .git-tabs.toolbar-capsule { margin:8px; width:calc(100% - 16px); }
+#root .git-tabs.toolbar-capsule > button { flex:1; }
+#root .git-popover button,
+#root .git-section-heading > button,
+#root .git-sidebar-action,
+#root .git-refresh-button { border-radius:999px; }
