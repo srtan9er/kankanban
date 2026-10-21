@@ -38,3 +38,8 @@ test('manager and mirrored focused card show the same next undo and completed un
 test('drawing undo and redo remain durable, and an eraser miss creates no history entry',async()=>{
  const f=await fixture();try{await act(async()=>tool(f).click());await stroke(f);const events=f.controller.session.events.length;await act(async()=>key());assert.equal(f.controller.session.events.length,events-1);await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'y',ctrlKey:true,bubbles:true,cancelable:true})));assert.equal(f.controller.session.state.cards.get(f.id)!.doodle!.strokes.length,1);await act(async()=>tool(f,1).click());const n=f.controller.session.events.length,surface=f.host.querySelector('.doodle-layer')!;await act(async()=>{pointer(surface,'pointerdown',500,500);pointer(surface,'pointerup',500,500);});assert.equal(f.controller.session.events.length,n);await act(async()=>key());assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,0);}finally{await f.close();}
 });
+
+test('a focused extension shell also displays the shared card undo description',async()=>{
+ const f=await fixture();const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
+ try{await act(async()=>{root.render(createElement(WorkspaceApp,{controller:f.controller,cardId:'ext-git'}));});await act(async()=>window.dispatchEvent(new Event('focus')));assert.match(host.querySelector('.extension-note .undo-description')?.textContent??'',/新建.*Drawing card/);}finally{await act(async()=>root.unmount());host.remove();await f.close();}
+});

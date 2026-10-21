@@ -1,3 +1,4 @@
+import {savedSnapDistance} from './window-snap.ts';
 import {isSkin,type SkinId} from './skins.ts';
 import {validThemeId} from './themes.ts';
 import {windowAnchor,newExpansionId} from './window-identity.ts';
@@ -49,6 +50,7 @@ export const DEFAULT_CARD_RADIUS = 10;
 export const MAX_CARD_RADIUS = 40;
 
 export type ViewState = {
+  windowSnapDistance?:number;
   markdownEditor?:MarkdownEditorOptions;
   extensions?:Record<string,import('../extensions/registry.ts').ExtensionConfig>;
   userSignature?: string;
@@ -206,6 +208,7 @@ export function isWindowOpen(view: ViewState, windowId: CardId): boolean {
 
 /** 磁盘上的形状 —— 用宽松类型读，因为要容忍**旧版本**的文件。 */
 type StoredViewState = {
+  windowSnapDistance?:unknown;
   markdownEditor?:unknown;
   extensions?:ViewState['extensions'];
   userSignature?: string;
@@ -246,6 +249,7 @@ export function readViewState(root: string, ops: FsOps = defaultFsOps()): ViewSt
 
   return {
     version: 2,
+    ...(parsed.windowSnapDistance===undefined?{}:{windowSnapDistance:savedSnapDistance(parsed.windowSnapDistance)}),
     ...(parsed.markdownEditor===undefined?{}:{markdownEditor:markdownEditorOptions(parsed.markdownEditor)}),
     ...(parsed.extensions && typeof parsed.extensions==='object' && !Array.isArray(parsed.extensions)?{extensions:Object.fromEntries(Object.entries(parsed.extensions).filter(([id,value])=>/^[a-z][a-z0-9-]{0,63}$/.test(id) && value && typeof value.installed==='boolean' && typeof value.enabled==='boolean' && value.config && typeof value.config==='object' && !Array.isArray(value.config)))}:{}),
     ...(typeof parsed.userSignature==='string'?{userSignature:parsed.userSignature}:{}),

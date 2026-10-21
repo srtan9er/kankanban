@@ -10,6 +10,7 @@ pub struct DesktopState {
     pub chains: Mutex<crate::window_chain_runtime::WindowChainRuntime>,
     pub chain_destroy_suppression: Mutex<BTreeSet<String>>,
     pub chain_effects: tokio::sync::Mutex<()>,
+    pub snap_distance:Mutex<Option<f64>>,
 }
 
 #[derive(Deserialize)]
@@ -156,6 +157,8 @@ pub fn root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     }
     *state.prefs.lock().map_err(|e| e.to_string())? = fs::read(root.join(".kkb/window-prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     *state.chains.lock().map_err(|e|e.to_string())?=crate::window_chain_runtime::load(&root);
+    let view:serde_json::Value=fs::read(root.join(".kkb/view-state.json")).ok().and_then(|bytes|serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    *state.snap_distance.lock().map_err(|e|e.to_string())?=Some(crate::snap::saved_distance(view.get("windowSnapDistance").and_then(serde_json::Value::as_f64)));
     *stored = Some(root.clone());
     Ok(root)
 }
@@ -295,6 +298,12 @@ pub(crate) fn set_note_mode_inner(app: &tauri::AppHandle, window: &tauri::Webvie
     window.set_always_on_top(preference.pinned).map_err(|e| e.to_string())?;
     if let Some(pinned)=pinned {crate::window_chain_runtime::set_pinned(app,window.label(),pinned)?;}
     if collapsed.is_some(){crate::window_chain_runtime::reflow(&app,window.label(),true)?;save_windows(app,std::iter::once(window.clone()))?;}Ok(())
+}
+#[tauri::command]
+pub async fn set_window_snap_distance(app:tauri::AppHandle,window:tauri::WebviewWindow,distance:f64)->Result<(),String>{
+    require_main(&window)?;
+    if !crate::snap::valid_distance(distance){return Err(crate::i18n::text("windowSnap.invalid",&[]));}
+    crate::window_chain_runtime::with_window_effects(&app,||{crate::window_chain_runtime::cancel_active(&app)?;*app.state::<DesktopState>().snap_distance.lock().map_err(|e|e.to_string())?=Some(distance);Ok(())}).await
 }
 #[tauri::command]
 pub async fn move_note(app: tauri::AppHandle, window: tauri::WebviewWindow, x: f64, y: f64, finish: bool) -> Result<serde_json::Value, String> {

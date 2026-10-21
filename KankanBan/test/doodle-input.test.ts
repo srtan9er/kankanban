@@ -1,3 +1,4 @@
+import {prepareEditors} from '../src/webview/drafts.ts';
 import './dom-setup.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,4 +64,14 @@ test('the right press that exits canvas drawing can immediately start the config
 
 test('Escape and pressing the selected tool again still exit drawing mode',async()=>{
  const f=await body();try{await act(async()=>pen().click());await act(async()=>pen().click());assert.equal(pen().getAttribute('aria-pressed'),'false');await act(async()=>eraser().click());await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));assert.equal(eraser().getAttribute('aria-pressed'),'false');}finally{await f.close();}
+});
+
+test('preparing undo flushes canvas ink without creating a camera normalization transaction',async()=>{
+ const host=document.createElement('div'),root=createRoot(host);document.body.append(host);let rebases=0,draws=0;
+ try{
+  await act(async()=>root.render(createElement(CanvasViewport,{parent:'card',entries:[],visibleIds:new Set<string>(),renderCard:()=>null,onCommit:async()=>{},onCreate:()=>{},onRebase:async()=>{rebases++;},nativeDrag:false,dragBindings:{left:'pan',right:'window-desktop',combined:'window-fixed'},drawing:emptyInk('ink',300,200),onDrawing:async()=>{draws++;}})));
+  await act(async()=>pen().click());const input=host.querySelector('[data-drawing-surface]')!;await act(async()=>{pointer(input,'pointerdown',0,1);pointer(input,'pointermove',-1,1,40,30);});
+  const before=rebases;await act(async()=>{await prepareEditors({intent:'undo'});});assert.equal(draws,1);assert.equal(rebases,before,'preparing undo must preserve the viewport and the drawing transaction at the top of history');
+  await act(async()=>{await prepareEditors();});assert.ok(rebases>before,'ordinary close preparation must still normalize the viewport');
+ }finally{await act(async()=>root.unmount());host.remove();}
 });

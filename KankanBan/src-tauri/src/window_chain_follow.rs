@@ -72,7 +72,7 @@ pub fn chase_tick(
 ) -> FollowTick {
     let mut chains = chains.clone();
     chains.retain(|label| {
-        label.starts_with("card-") && label.len() > 5 && rects.get(label).is_some_and(valid_rect)
+        crate::window_chain::eligible(label) && rects.get(label).is_some_and(valid_rect)
     });
     let followers: BTreeSet<_> = chains.next.values().collect();
     let mut result = FollowTick::default();
@@ -290,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn independent_chains_follow_their_own_heads_and_leave_main_and_isolated_nodes_alone() {
+    fn independent_chains_follow_their_own_heads_including_the_manager() {
         let chains = WindowChains::from_links(BTreeMap::from([
             ("card-a".into(), "card-b".into()),
             ("card-c".into(), "card-d".into()),
@@ -305,7 +305,7 @@ mod tests {
             ("card-isolated".into(), rect(0.0, 0.0, 100.0)),
         ]);
         let tick = chase_tick(&chains, &rects, 0.01, 1.0);
-        assert_eq!(tick.positions.keys().map(String::as_str).collect::<Vec<_>>(), ["card-b", "card-d"]);
+        assert_eq!(tick.positions.keys().map(String::as_str).collect::<Vec<_>>(), ["card-b", "card-d", "card-isolated"]);
         assert!(tick.positions["card-b"].x > 0.0);
         assert!(tick.positions["card-d"].x < 0.0);
     }

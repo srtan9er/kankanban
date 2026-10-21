@@ -72,11 +72,11 @@ mod tests {
    assert_eq!(group_order(&chains,&live,member),["card-same__head","card-same__middle","card-ext-git__tail"]);
   }
  }
- #[test] fn manager_missing_or_independent_windows_do_not_raise_other_windows() {
+ #[test] fn manager_raises_its_chain_while_missing_or_independent_windows_do_not() {
   let chains=WindowChains::from_links([("main","card-one"),("card-one","card-two")].map(|(a,b)|(a.to_owned(),b.to_owned())).into_iter().collect());
   let live=["main","card-one","card-two","card-independent"].map(str::to_owned).into_iter().collect();
-  for member in ["main","card-missing","card-independent"] {assert!(group_order(&chains,&live,member).is_empty());}
-  assert_eq!(group_order(&chains,&live,"card-two"),["card-one","card-two"]);
+  for member in ["card-missing","card-independent"] {assert!(group_order(&chains,&live,member).is_empty());}
+  for member in ["main","card-one","card-two"]{assert_eq!(group_order(&chains,&live,member),["main","card-one","card-two"]);}
  }
  #[test] fn a_destroyed_member_is_not_passed_to_native_ordering() {
   let chains=WindowChains::from_links([("card-a","card-dead"),("card-dead","card-b"),("card-b","card-c")].map(|(a,b)|(a.to_owned(),b.to_owned())).into_iter().collect());

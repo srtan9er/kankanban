@@ -41,7 +41,7 @@ async function fixture(label:string,run:(f:{controller:WorkspaceController;calls
  }
 }
 
-for(const label of ['card-parent__one','card-ext-git__one'])test(`${label} raises its chain at pointerdown capture even when inner controls stop propagation`,()=>fixture(label,async f=>{
+for(const label of ['main','card-parent__one','card-ext-git__one'])test(`${label} raises its chain at pointerdown capture even when inner controls stop propagation`,()=>fixture(label,async f=>{
  const surface=document.createElement('div');surface.innerHTML='<button>button</button><p contenteditable="true">body</p><img><table><tbody><tr><td>cell</td></tr></tbody></table><div class="doodle-layer"></div>';document.body.append(surface);
  const treeBefore=JSON.stringify([...f.controller.session.state.children]),eventsBefore=f.controller.session.events.length;
  try{
@@ -53,10 +53,6 @@ for(const label of ['card-parent__one','card-ext-git__one'])test(`${label} raise
   assert.equal(f.calls.some(call=>['begin_window_drag','move_note','cancel_window_drag','plugin:window|set_focus'].includes(call.command)),false);assert.equal(JSON.stringify([...f.controller.session.state.children]),treeBefore);assert.equal(f.controller.session.events.length,eventsBefore);
   f.dispose();f.order.length=0;f.press(surface);await flush();assert.deepEqual(f.order,[]);assert.equal(f.calls.filter(call=>call.command==='raise_window_chain').length,5);
  }finally{surface.remove();}
-}));
-
-test('manager presses do not request card-chain layering',()=>fixture('main',async f=>{
- f.press(document.body);await flush();assert.equal(f.calls.some(call=>call.command==='raise_window_chain'),false);
 }));
 
 test('chain press failures are visible, while late failures after disposal do not mutate the controller',()=>fixture('card-parent__one',async f=>{

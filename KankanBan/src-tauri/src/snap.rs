@@ -1,11 +1,14 @@
 use tauri::Manager;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-const SNAP_MIN_PX: f64 = 10.0;
-const SNAP_RATIO_DIVISOR: f64 = 25.0;
-fn snap_threshold(a_w: f64, b_w: f64, scale: f64) -> f64 {
-    (SNAP_MIN_PX * scale).max(a_w.max(b_w) / SNAP_RATIO_DIVISOR)
-}
+#[derive(serde::Deserialize)]
+#[serde(rename_all="camelCase")]
+struct SnapSettings {default_distance:f64,min_distance:f64,max_distance:f64}
+fn settings()->&'static SnapSettings {static VALUE:std::sync::OnceLock<SnapSettings>=std::sync::OnceLock::new();VALUE.get_or_init(||serde_json::from_str(include_str!("../../src/core/window-snap.json")).expect("bundled snap settings"))}
+pub fn default_distance()->f64 {settings().default_distance}
+pub fn valid_distance(value:f64)->bool {value.is_finite()&&value>=settings().min_distance&&value<=settings().max_distance}
+pub fn saved_distance(value:Option<f64>)->f64 {value.filter(|v|valid_distance(*v)).unwrap_or_else(default_distance)}
+fn snap_threshold(distance:f64,scale:f64)->f64 {distance*if scale.is_finite()&&scale>0.0{scale}else{1.0}}
 
 /// 两个区间是否有重叠（容差 0，严格重叠）。
 /// 这是"线段而非无限长直线"的关键：对齐左右边时要比 Y 区间，对齐上下边时要比 X 区间。
@@ -40,14 +43,16 @@ pub struct CalculatedSnap {pub x:f64,pub y:f64,pub hints:serde_json::Value,pub c
 pub(crate) struct WindowRect {pub x:i32,pub y:i32,pub width:i32,pub height:i32}
 /// Resolve the accepted corner through the same candidates that position the window.
 /// Native labels remain stable even when exclusions change enumeration IDs.
-pub(crate) fn calculate_windows(windows:&BTreeMap<String,WindowRect>,source:&str,x:f64,y:f64,size:(i32,i32),area:Option<(i32,i32,i32,i32)>,scale:f64,exclude:&BTreeSet<String>)->CalculatedSnap {
+fn calculate_windows_with_distance(windows:&BTreeMap<String,WindowRect>,source:&str,x:f64,y:f64,size:(i32,i32),area:Option<(i32,i32,i32,i32)>,scale:f64,exclude:&BTreeSet<String>,distance:f64)->CalculatedSnap {
     let labels:Vec<_>=windows.keys().filter(|label|label.as_str()==source || !exclude.contains(*label)).collect();
     let rects:Vec<_>=labels.iter().enumerate().map(|(id,label)|{let r=windows.get(*label).expect("enumerated window exists");NoteRect{id:id as u32,x:r.x,y:r.y,w:r.width,h:r.height}}).collect();
     let source_id=labels.iter().position(|label|label.as_str()==source).map(|id|id as u32).unwrap_or(u32::MAX);
-    let (sx,sy,hint,_,after)=snap_position(&rects,source_id,x,y,size.0,size.1,area,scale);
+    let (sx,sy,hint,_,after)=snap_position_with_distance(&rects,source_id,x,y,size.0,size.1,area,scale,distance);
     let chain_after=after.and_then(|id|labels.get(id as usize)).filter(|label|crate::window_chain_runtime::eligible(label) && !exclude.contains(label.as_str())).map(|label|(*label).clone());
     CalculatedSnap{x:sx,y:sy,hints:serde_json::to_value(hint).unwrap_or_default(),chain_after}
 }
+#[cfg(test)]
+fn calculate_windows(windows:&BTreeMap<String,WindowRect>,source:&str,x:f64,y:f64,size:(i32,i32),area:Option<(i32,i32,i32,i32)>,scale:f64,exclude:&BTreeSet<String>)->CalculatedSnap {calculate_windows_with_distance(windows,source,x,y,size,area,scale,exclude,default_distance())}
 pub fn calculate(app: &tauri::AppHandle, window: &tauri::WebviewWindow, x: f64, y: f64, exclude: &std::collections::BTreeSet<String>) -> Result<CalculatedSnap, String> {
     if !x.is_finite() || !y.is_finite() { return Err(crate::i18n::text("native/snap.text001", &[]).into()); }
     let mut rects = BTreeMap::new();
@@ -61,7 +66,8 @@ pub fn calculate(app: &tauri::AppHandle, window: &tauri::WebviewWindow, x: f64, 
     let area = window.current_monitor().ok().flatten().map(|monitor| {
         let a = monitor.work_area(); (a.position.x, a.position.y, a.size.width as i32, a.size.height as i32)
     });
-    Ok(calculate_windows(&rects,window.label(),x,y,(size.width as i32,size.height as i32),area,scale,exclude))
+    let distance=app.state::<crate::desktop::DesktopState>().snap_distance.lock().map_err(|error|error.to_string())?.unwrap_or_else(default_distance);
+    Ok(calculate_windows_with_distance(&rects,window.label(),x,y,(size.width as i32,size.height as i32),area,scale,exclude,distance))
 }
 pub fn move_and_snap(app: &tauri::AppHandle, window: &tauri::WebviewWindow, x: f64, y: f64, finish: bool) -> Result<serde_json::Value, String> {
     let snapped=calculate(app,window,x,y,&std::collections::BTreeSet::new())?;
@@ -133,7 +139,7 @@ fn snap_axis(desired: f64, cands: &[SnapCand]) -> AxisHit {
 ///
 /// 注意：拖动过程中【不应用】返回的坐标，只用它对出提示；
 /// 真正移动窗口是在 drag_end 里做的。
-fn snap_position(
+fn snap_position_with_distance(
     rects: &[NoteRect],
     source_id: u32,
     desired_x: f64,
@@ -142,13 +148,15 @@ fn snap_position(
     h: i32,
     area: Option<(i32, i32, i32, i32)>, // 工作区 (x, y, w, h)
     scale: f64,
+    distance: f64,
 ) -> (f64, f64, SnapHint, Option<String>, Option<u32>) {
+    if distance<=0.0{return (desired_x,desired_y,SnapHint::default(),None,None);}
     let (wf, hf) = (w as f64, h as f64);
 
     // 被拖便签【移动后】的矩形，用于"平行于吸附边的轴上必须重叠"的判断
     let (self_x0, self_x1) = (desired_x, desired_x + wf);
     let (self_y0, self_y1) = (desired_y, desired_y + hf);
-    let thr_self = snap_threshold(wf, wf, scale);
+    let thr_self = snap_threshold(distance,scale);
 
     let mut xs: Vec<SnapCand> = Vec::new();
     let mut ys: Vec<SnapCand> = Vec::new();
@@ -167,7 +175,7 @@ fn snap_position(
         let tag = format!("note-{}", r.id);
         let (l, t) = (r.x as f64, r.y as f64);
         let (rt, b) = (r.right() as f64, r.bottom() as f64);
-        let thr = snap_threshold(wf, r.w as f64, scale);
+        let thr = snap_threshold(distance,scale);
         let nid = Some(r.id);
 
         // 线段语义：对齐左右边比 Y 区间，对齐上下边比 X 区间
@@ -247,13 +255,16 @@ fn snap_position(
     // axes inside that target's own snap threshold. Coincident screen edges or
     // an existing tail must not make this depend on enumeration/label order.
     let chain_after=rects.iter().find(|rect|{
-        let threshold=snap_threshold(wf,rect.w as f64,scale);
+        let threshold=snap_threshold(distance,scale);
         rect.id!=source_id && hx.pos==rect.x as f64 && hy.pos==rect.bottom() as f64
             && (desired_x-rect.x as f64).abs()<=threshold && (desired_y-rect.bottom() as f64).abs()<=threshold
     }).map(|rect|rect.id);
     (hx.pos, hy.pos, hint, desc, chain_after)
 }
 
+
+#[cfg(test)]
+fn snap_position(rects:&[NoteRect],source_id:u32,x:f64,y:f64,w:i32,h:i32,area:Option<(i32,i32,i32,i32)>,scale:f64)->(f64,f64,SnapHint,Option<String>,Option<u32>){snap_position_with_distance(rects,source_id,x,y,w,h,area,scale,default_distance())}
 
 #[cfg(test)]
 mod tests {
@@ -308,7 +319,7 @@ mod tests {
         }
     }
     #[test]
-    fn other_edges_single_axis_screen_and_main_do_not_establish_a_chain() {
+    fn other_edges_single_axis_and_screen_do_not_establish_a_chain() {
         let windows=BTreeMap::from([
             ("card-head__one".into(),WindowRect{x:100,y:100,width:400,height:300}),
             ("card-follower__two".into(),WindowRect{x:800,y:100,width:400,height:200}),
@@ -321,7 +332,7 @@ mod tests {
         assert_eq!((screen.x,screen.y),(-1920.0,0.0));assert_eq!(screen.chain_after,None);
         let main=BTreeMap::from([("main".into(),WindowRect{x:100,y:100,width:400,height:300})]);
         let snap=calculate_windows(&main,"card-follower__two",114.0,414.0,(400,200),None,1.0,&Default::default());
-        assert_eq!((snap.x,snap.y),(100.0,400.0));assert_eq!(snap.chain_after,None);
+        assert_eq!((snap.x,snap.y),(100.0,400.0));assert_eq!(snap.chain_after.as_deref(),Some("main"));
         let excluded=BTreeSet::from(["card-head__one".to_owned()]);
         let snap=calculate_windows(&windows,"card-follower__two",114.0,414.0,(400,200),None,1.0,&excluded);
         assert_eq!((snap.x,snap.y),(114.0,414.0));assert_eq!(snap.chain_after,None);
@@ -405,4 +416,25 @@ mod tests {
         let (x, y, hint, _, _) = snap_position(&[], 1, -1915.0, 6.0, 200, 200, Some((-1920, 0, 1920, 1040)), 1.0);
         assert_eq!((x, y), (-1920.0, 0.0)); assert!(hint.left && hint.top);
     }
+}
+
+#[cfg(test)] mod fixed_snap_regression {
+ use super::*;
+ #[test] fn window_width_does_not_expand_the_default_capture_distance(){
+  for width in [200,800,2000]{let windows=BTreeMap::from([("card-head".into(),WindowRect{x:100,y:100,width,height:300})]);let snap=calculate_windows(&windows,"card-tail",140.0,440.0,(width,200),None,1.0,&Default::default());assert_eq!((snap.x,snap.y),(140.0,440.0),"width={width}");assert_eq!(snap.chain_after,None);}
+ }
+ #[test] fn manager_is_an_ordinary_chain_candidate(){let windows=BTreeMap::from([("main".into(),WindowRect{x:100,y:100,width:600,height:300})]);let snap=calculate_windows(&windows,"card-tail",110.0,410.0,(300,200),None,1.0,&Default::default());assert_eq!(snap.chain_after.as_deref(),Some("main"));}
+}
+
+#[cfg(test)] mod configurable_snap_regression {
+ use super::*;
+ #[test] fn fixed_distance_applies_to_edges_corners_screen_and_chain_at_every_scale(){
+  for scale in [1.0,1.25,2.0]{for width in [200,700,2000]{let d=8.0*scale;let windows=BTreeMap::from([("main".into(),WindowRect{x:100,y:100,width,height:300})]);
+   let snap=calculate_windows_with_distance(&windows,"card-tail",100.0+d,400.0+d,(width,200),None,scale,&Default::default(),8.0);assert_eq!((snap.x,snap.y),(100.0,400.0));assert_eq!(snap.chain_after.as_deref(),Some("main"));
+   let far=calculate_windows_with_distance(&windows,"card-tail",100.0+d+1.0,400.0+d+1.0,(width,200),None,scale,&Default::default(),8.0);assert_eq!((far.x,far.y),(100.0+d+1.0,400.0+d+1.0));assert_eq!(far.chain_after,None);
+   let screen=calculate_windows_with_distance(&BTreeMap::new(),"main",d,d,(width,200),Some((0,0,4000,2000)),scale,&Default::default(),8.0);assert_eq!((screen.x,screen.y),(0.0,0.0));
+  }}
+ }
+ #[test] fn zero_disables_even_exact_edge_and_chain_matches(){let windows=BTreeMap::from([("main".into(),WindowRect{x:100,y:100,width:400,height:300})]);let snap=calculate_windows_with_distance(&windows,"card-tail",100.0,400.0,(400,200),None,1.0,&Default::default(),0.0);assert_eq!(snap.chain_after,None);assert_eq!(snap.hints,serde_json::json!({"left":false,"right":false,"top":false,"bottom":false}));}
+ #[test] fn saved_settings_validate_finite_bounded_values_and_default_old_workspaces(){for invalid in [f64::NAN,f64::INFINITY,-1.0,65.0]{assert!(!valid_distance(invalid));assert_eq!(saved_distance(Some(invalid)),16.0);}assert_eq!(saved_distance(None),16.0);for valid in [0.0,8.0,64.0]{assert!(valid_distance(valid));assert_eq!(saved_distance(Some(valid)),valid);}}
 }

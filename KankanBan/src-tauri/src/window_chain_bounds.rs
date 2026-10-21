@@ -53,10 +53,11 @@ mod tests {
   let rects=BTreeMap::from([("card-head".into(),rect(100.0,100.0,400.0,200.0)),("card-tail".into(),rect(100.0,300.0,400.0,120.0))]);
   assert_eq!(return_target(&chain(),&rects,"card-head",rect(0.0,0.0,1280.0,720.0)),None);
  }
- #[test] fn missing_invalid_and_manager_windows_do_not_receive_return_targets() {
+ #[test] fn missing_and_invalid_windows_do_not_receive_return_targets_but_the_manager_does() {
   let mut rects=BTreeMap::from([("main".into(),rect(-100.0,-100.0,400.0,300.0)),("card-bad".into(),rect(f64::NAN,0.0,400.0,300.0))]);
   let area=rect(0.0,0.0,1280.0,720.0);let chains=WindowChains::default();
-  for label in ["main","card-missing","card-bad"] {assert_eq!(return_target(&chains,&rects,label,area),None);}
+  assert_eq!(return_target(&chains,&rects,"main",area),Some(Point{x:0.0,y:0.0}));
+  for label in ["card-missing","card-bad"] {assert_eq!(return_target(&chains,&rects,label,area),None);}
   rects.insert("card-one".into(),rect(-10.0,-10.0,1400.0,1000.0));
   assert_eq!(return_target(&chains,&rects,"card-one",rect(0.0,0.0,0.0,0.0)),None);
   assert_eq!(return_target(&chains,&rects,"card-one",area),Some(Point{x:0.0,y:0.0}));

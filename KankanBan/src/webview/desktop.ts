@@ -40,7 +40,7 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
     if (main) {
       if((closing || switching) && action?.kind==='extension-invoke')throw new Error(uiText('extensions.busy'));
       if(action?.kind==='extension-job')return c.execute(action);
-      if (action && ((action.kind === 'mcp' && !READ_ONLY_MCP_TOOLS.has(action.tool)) || ['images-import','images-update','share-export','share-import'].includes(action.kind) || action.kind === 'tutorial' || action.kind === 'close-all' || action.kind === 'float' || action.kind === 'move' || action.kind === 'canvas-drop' || action.kind === 'delete' || action.kind === 'prefab-sync' || action.kind === 'undo' || action.kind === 'window')) await prepareWindows();
+      if (action && ((action.kind === 'mcp' && !READ_ONLY_MCP_TOOLS.has(action.tool)) || ['images-import','images-update','share-export','share-import'].includes(action.kind) || action.kind === 'tutorial' || action.kind === 'close-all' || action.kind === 'float' || action.kind === 'move' || action.kind === 'canvas-drop' || action.kind === 'delete' || action.kind === 'prefab-sync' || action.kind === 'undo' || action.kind === 'window')) await prepareWindows(action?.kind==='undo'||action?.kind==='mcp'&&action.tool==='undo'?'undo':undefined);
       if (action === null) await c.flush();
       if(action?.kind==='mcp' && (switching || closing))throw new Error(uiText('native/mcpBridge.stopped'));
       const result = action === null ? {} : await c.execute(action,action.kind==='mcp'?async()=>{if(switching || closing)throw new Error(uiText('native/mcpBridge.stopped'));await beforeExecute?.();}:undefined,desktopTool);
@@ -55,7 +55,7 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
     return mirror!.request(action);
   };
   const unlisteners: (() => void)[] = [];
-  if(cardIdFromLabel(label)!==null){
+  if(label==='main' || cardIdFromLabel(label)!==null){
     let disposed=false;
     const raiseChain=():void=>{void invoke('raise_window_chain').catch(error=>{if(!disposed)errorHandler(String(error));});};
     document.addEventListener('pointerdown',raiseChain,true);
@@ -86,25 +86,25 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
     }
   }
 
-  const flushEditor = async (): Promise<void> => {
-    await prepareEditors();
+  const flushEditor = async (intent?:'undo'): Promise<void> => {
+    await prepareEditors(intent?{intent}:{});
     if (main) await c.flush();
   };
   const acknowledgements = new Map<string, Set<string>>();
-  unlisteners.push(await listen<{ token: string }>(`${CHANNEL}:prepare`, e => {
+  unlisteners.push(await listen<{ token: string;intent?:'undo' }>(`${CHANNEL}:prepare`, e => {
     if (main) return;
-    void flushEditor().then(() => emit(`${CHANNEL}:prepared`, { token: e.payload.token, label }))
+    void flushEditor(e.payload.intent).then(() => emit(`${CHANNEL}:prepared`, { token: e.payload.token, label }))
       .catch(error => errorHandler(String(error)));
   }));
   if (main) unlisteners.push(await listen<{ token: string; label: string }>(`${CHANNEL}:prepared`, e => acknowledgements.get(e.payload.token)?.delete(e.payload.label)));
 
-  const prepareWindows = async (): Promise<void> => {
-    await flushEditor();
+  const prepareWindows = async (intent?:'undo'): Promise<void> => {
+    await flushEditor(intent);
     const token = crypto.randomUUID();
     const waiting = new Set(await windows.labels());
     acknowledgements.set(token, waiting);
     try {
-      await emit(`${CHANNEL}:prepare`, { token });
+      await emit(`${CHANNEL}:prepare`, { token,...(intent?{intent}:{}) });
       const deadline = Date.now() + 8000;
       while (waiting.size && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 30));
       if (waiting.size) throw new Error(uiText("webview/desktop.text002"));
@@ -137,6 +137,7 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
   unlisteners.push(()=>{for(const pending of inspections.values()){clearTimeout(pending.timer);pending.reject(new Error(uiText('native/mcpBridge.stopped')));}inspections.clear();});
   const ownedWindow=async(target:string)=>{const windows=await getAllWindows();const found=windows.find(window=>window.label===target && (target==='main' || target.startsWith('card-')));if(!found)throw new Error(uiText('mcp/extended.invalidWindow'));return found;};
   const desktopTool=async(tool:string,args:Record<string,unknown>):Promise<unknown>=>{
+    if(tool==='window-snap-distance')return invoke('set_window_snap_distance',args);
     if(tool==='images-import')return invoke('import_image_assets',{inputs:args.inputs});
     if(tool==='verify-images'){
       const images=args.images as CardImage[];

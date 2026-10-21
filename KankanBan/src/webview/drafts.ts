@@ -26,8 +26,10 @@ export class Drafts {
   }
 }
 
-export function prepareEditors(): Promise<unknown> {
-  const tasks: Promise<unknown>[] = [];
+export type EditorPreparation=Promise<unknown>[]&{intent?:'undo'};
+export const preparingUndo=(event:Event):boolean=>(event as CustomEvent<EditorPreparation|undefined>).detail?.intent==='undo';
+export function prepareEditors(options:{intent?:'undo'}={}): Promise<unknown> {
+  const tasks:EditorPreparation=Object.assign([],options);
   document.dispatchEvent(new window.CustomEvent('kkb:prepare-close', { detail: tasks }));
   return Promise.all(tasks);
 }

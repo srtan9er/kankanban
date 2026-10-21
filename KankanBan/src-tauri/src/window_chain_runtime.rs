@@ -33,8 +33,8 @@ fn apply_stopped_motion(motion:&Motion,persist:bool,effects:&mut impl DisplayEff
 #[derive(Clone, Default)]
 pub struct WindowChainRuntime { pub chains: WindowChains, drag: Option<Drag>, display:Option<DisplayMotion>, pub suspended: bool, restoring: bool }
 static DISPLAY_EPOCH:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
-pub fn eligible(label: &str) -> bool { label.starts_with("card-") && label.len()>5 }
-enum Attachment<'a> { Preview, Accepted(Option<&'a str>) }
+pub use crate::window_chain::eligible;
+enum Attachment<'a> { #[cfg(test)] Preview, Accepted(Option<&'a str>) }
 impl WindowChainRuntime {
  pub fn visible_chains(&self)->WindowChains {self.drag.as_ref().map(|drag|drag.preview.clone()).unwrap_or_else(||self.chains.clone())}
  fn start_display(&mut self,label:&str,rects:BTreeMap<String,Rect>,fixed:bool) {
@@ -83,18 +83,20 @@ impl WindowChainRuntime {
  }
  pub fn dragging(&self, label: &str) -> bool { self.drag.as_ref().is_some_and(|drag|drag.source==label) }
  pub fn members(&self, label: &str) -> BTreeSet<String> { self.drag.as_ref().filter(|drag|drag.source==label).map(|drag|drag.members.clone()).unwrap_or_default() }
+ #[cfg(test)]
  pub fn preview(&mut self, label: &str, desired: Point, fallback: Point, radius: f64) -> Option<Motion> {
   self.preview_attachment(label,desired,fallback,radius,Attachment::Preview)
  }
  pub fn preview_with_snap(&mut self, label: &str, desired: Point, fallback: Point, radius: f64, accepted_after:Option<&str>) -> Option<Motion> {
   self.preview_attachment(label,desired,fallback,radius,Attachment::Accepted(accepted_after))
  }
- fn preview_attachment(&mut self, label: &str, desired: Point, fallback: Point, radius: f64, attachment:Attachment<'_>) -> Option<Motion> {
+ fn preview_attachment(&mut self, label: &str, _desired: Point, fallback: Point, _radius: f64, attachment:Attachment<'_>) -> Option<Motion> {
   let drag=self.drag.as_mut().filter(|drag|drag.source==label)?;
   let mut chain=drag.original.clone();chain.detach_suffix(label);
   let target=match attachment {
    Attachment::Accepted(target)=>target.filter(|target|eligible(target) && !drag.members.contains(*target) && drag.rects.contains_key(*target)).map(str::to_owned),
-   Attachment::Preview=>drag.rects.iter().filter(|(key,_)|eligible(key) && !drag.members.contains(*key)).map(|(key,rect)|(key,(desired.x-rect.x).hypot(desired.y-rect.y-rect.height))).filter(|(_,distance)|*distance<=radius).min_by(|a,b|a.1.total_cmp(&b.1)).map(|(key,_)|key.clone()),
+   #[cfg(test)]
+   Attachment::Preview=>drag.rects.iter().filter(|(key,_)|eligible(key) && !drag.members.contains(*key)).map(|(key,rect)|(key,(_desired.x-rect.x).hypot(_desired.y-rect.y-rect.height))).filter(|(_,distance)|*distance<=_radius).min_by(|a,b|a.1.total_cmp(&b.1)).map(|(key,_)|key.clone()),
   };
   let mut positions: BTreeMap<_,_>=drag.rects.iter().map(|(key,rect)|(key.clone(),rect.position())).collect();
   let attached=target.as_ref().is_some_and(|target|chain.splice_after(target,label).is_ok());
@@ -325,9 +327,8 @@ pub fn move_active(app: &tauri::AppHandle, window: &tauri::WebviewWindow, x: f64
  let members={let runtime=state.chains.lock().map_err(|error|error.to_string())?;if !runtime.dragging(label){return Ok(None);}runtime.members(label)};
  let snapped=crate::snap::calculate(app,window,x,y,&members)?;
  let desired=Point{x,y};let fallback=if finish {Point{x:snapped.x,y:snapped.y}}else{desired};
- let radius=12.0*window.scale_factor().map_err(|error|error.to_string())?;
  let motion={let mut runtime=state.chains.lock().map_err(|error|error.to_string())?;
-  if finish{runtime.preview_with_snap(label,desired,fallback,radius,snapped.chain_after.as_deref())}else{runtime.preview(label,desired,fallback,radius)}};
+  runtime.preview_with_snap(label,desired,fallback,0.0,snapped.chain_after.as_deref())};
  let Some(motion)=motion else{return Ok(None);};
  let immediate=state.chains.lock().map_err(|error|error.to_string())?.display_move(label,&motion,false,None);
  let Some(immediate)=immediate else{return Ok(None);};
@@ -509,8 +510,13 @@ mod tests {
   assert_eq!(motion.positions.get("card-b"),Some(&p(200.0,300.0)));assert_eq!(motion.positions.get("card-c"),Some(&p(200.0,420.0)));assert!(!motion.positions.contains_key("card-a"));assert_eq!(runtime.chains,original);
   runtime.finish("card-b").unwrap();assert_eq!(runtime.chains.prev("card-b"),None);assert_eq!(runtime.chains.next.get("card-b").map(String::as_str),Some("card-c"));
  }
- #[test]fn head_drag_moves_entire_chain_and_main_never_joins(){
-  let mut runtime=fixture();assert!(!runtime.begin("main",windows(),false));assert!(runtime.begin("card-a",windows(),true));
+ #[test]fn manager_can_be_head_middle_or_tail_and_dragging_it_moves_its_suffix(){
+  for links in [[("main","card-a"),("card-a","card-b")],[("card-a","main"),("main","card-b")],[("card-a","card-b"),("card-b","main")]]{
+   let mut runtime=WindowChainRuntime::default();runtime.chains=WindowChains::from_links(links.map(|(a,b)|(a.to_owned(),b.to_owned())).into_iter().collect());let chain=runtime.chains.clone();let suffix=chain.suffix("main");assert!(runtime.begin("main",windows(),false));let motion=runtime.preview("main",p(1000.0,100.0),p(1000.0,100.0),12.0).unwrap();for member in suffix{let original=windows()[&member];assert_eq!(motion.positions.get(&member),Some(&p(original.x+100.0,original.y+80.0)));}runtime.finish("main").unwrap();let mut expected=chain;expected.detach_suffix("main");assert_eq!(runtime.chains,expected);
+  }
+ }
+ #[test]fn head_drag_moves_entire_chain_without_moving_an_unlinked_manager(){
+  let mut runtime=fixture();assert!(runtime.begin("card-a",windows(),true));
   let motion=runtime.preview("card-a",p(60.0,70.0),p(60.0,70.0),12.0).unwrap();assert!(motion.fixed);assert_eq!(motion.positions.len(),3);assert_eq!(motion.positions.get("card-c"),Some(&p(60.0,290.0)));assert!(!motion.positions.contains_key("main"));
  }
  #[test]fn insert_at_lower_left_previews_middle_reflow_and_cancel_restores_all_affected_positions(){
@@ -541,10 +547,10 @@ mod tests {
   write_next(&root,&chains).unwrap();let loaded=load(&root);assert_eq!(loaded.chains,chains);assert!(loaded.restoring);assert!(!loaded.suspended);assert!(loaded.active_label().is_none());assert_eq!(std::fs::read(&preferences).unwrap(),b"existing-prefs");
   let encoded:serde_json::Value=serde_json::from_slice(&std::fs::read(root.join(".kkb/window-chains.json")).unwrap()).unwrap();assert_eq!(encoded.as_object().unwrap().len(),1);assert!(encoded.get("next").is_some());std::fs::remove_dir_all(&root).unwrap();
  }
- #[test]fn loading_filters_main_bad_labels_and_cycles_but_preserves_not_yet_spawned_members(){
+ #[test]fn loading_keeps_manager_links_and_filters_bad_labels_and_cycles(){
   let root=std::env::temp_dir().join(format!("kkb-chain-load-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));std::fs::create_dir_all(root.join(".kkb")).unwrap();
   std::fs::write(root.join(".kkb/window-chains.json"),br#"{"next":{"card-a":"card-b","card-b":"card-a","main":"card-c","invalid":"card-d"}}"#).unwrap();let loaded=load(&root);
-  assert_eq!(loaded.chains.next,BTreeMap::from([("card-a".into(),"card-b".into())]));assert!(loaded.restoring);
+  assert_eq!(loaded.chains.next,BTreeMap::from([("card-a".into(),"card-b".into()),("main".into(),"card-c".into())]));assert!(loaded.restoring);
   std::fs::write(root.join(".kkb/window-chains.json"),b"invalid-json").unwrap();assert!(load(&root).chains.next.is_empty());std::fs::remove_dir_all(&root).unwrap();
  }
  #[derive(Clone,Copy,PartialEq)]enum Fail {Apply,Persist,Suppress,Destroy,AfterDestroy}

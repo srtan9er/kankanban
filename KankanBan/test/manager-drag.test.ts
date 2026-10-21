@@ -12,7 +12,7 @@ async function fixture(hit:Hit,active:boolean,run:(f:{target:HTMLElement;shell:H
  const globalRecord=globalThis as unknown as Record<string,unknown>,windowRecord=window as unknown as Record<string,unknown>,previousGlobal=globalRecord.__TAURI_INTERNALS__,previousWindow=windowRecord.__TAURI_INTERNALS__,previousRaf=globalRecord.requestAnimationFrame,previousCancel=globalRecord.cancelAnimationFrame,previousCustom=globalRecord.CustomEvent;
  const commands:Command[]=[],errors:string[]=[],frames=new Map<number,FrameRequestCallback>();let nextFrame=0,mouse={x:500,y:600};
  const native={metadata:{currentWindow:{label:'main'}},invoke:async(command:string,args:Record<string,unknown>={})=>{
-  commands.push({command,args});if(command==='plugin:window|cursor_position')return {...mouse};if(command==='plugin:window|outer_position')return {x:100,y:200};if(command==='drag_mouse_buttons')return null;if(command==='move_note')return null;throw new Error(`Unexpected command: ${command}`);
+  commands.push({command,args});if(command==='plugin:window|cursor_position')return {...mouse};if(command==='plugin:window|outer_position')return {x:100,y:200};if(command==='drag_mouse_buttons')return null;if(['move_note','begin_window_drag','cancel_window_drag'].includes(command))return null;throw new Error(`Unexpected command: ${command}`);
  }};
  globalRecord.__TAURI_INTERNALS__=native;windowRecord.__TAURI_INTERNALS__=native;globalRecord.CustomEvent=window.CustomEvent;globalRecord.requestAnimationFrame=(fn:FrameRequestCallback)=>{const id=++nextFrame;frames.set(id,fn);return id;};globalRecord.cancelAnimationFrame=(id:number)=>frames.delete(id);
  const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
@@ -48,4 +48,12 @@ test('a right chord can arm from pointermove without restarting when left joins 
  f.mouse(540,650);await act(async()=>pointer(f.target,'pointermove',0,20,10,3));await f.frame();assert.equal(f.commands.filter(call=>call.command==='plugin:window|outer_position').length,1,'the same pointer retains its original window origin');assert.deepEqual(f.commands.filter(call=>call.command==='move_note').map(call=>call.args),[{x:120,y:230,finish:false},{x:140,y:250,finish:false}]);
  await act(async()=>pointer(window,'pointerup',0,20,10,2));await f.frame();assert.equal(f.commands.filter(call=>call.command==='move_note'&&call.args.finish===true).length,0,'an ordinary right drag continues when only the left button releases');
  await act(async()=>pointer(window,'pointerup',2,20,10,0));await f.frame();assert.equal(f.commands.filter(call=>call.command==='move_note'&&call.args.finish===true).length,1);assert.equal(document.documentElement.classList.contains('card-dragging'),false);assert.deepEqual(f.errors,[]);
+}));
+
+test('manager drag enters the native window-chain lifecycle only after passing the drag threshold',()=>fixture('text',false,async f=>{
+ await act(async()=>pointer(f.target,'pointerdown',0,10,10));await f.frame();assert.equal(f.commands.some(c=>c.command==='begin_window_drag'),false);f.mouse(530,640);await act(async()=>pointer(document,'pointermove',0,18,10));await f.frame();assert.deepEqual(f.commands.filter(c=>['begin_window_drag','move_note'].includes(c.command)).map(c=>c.command),['begin_window_drag','move_note']);await act(async()=>pointer(window,'pointerup',0,18,10));await f.frame();
+}));
+
+test('Escape cancels a manager chain drag rather than snapping or committing its preview',()=>fixture('text',false,async f=>{
+ await act(async()=>pointer(f.target,'pointerdown',0,10,10));f.mouse(550,650);await act(async()=>pointer(document,'pointermove',0,20,20));await f.frame();await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));await f.frame();assert.equal(f.commands.filter(c=>c.command==='cancel_window_drag').length,1);assert.equal(f.commands.some(c=>c.command==='move_note'&&c.args.finish===true),false);assert.deepEqual(f.errors,[]);
 }));

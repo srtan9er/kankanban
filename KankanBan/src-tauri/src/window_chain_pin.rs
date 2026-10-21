@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 /// Returns all known windows with each chain member inheriting its head's pin.
 pub fn inherited_pins(chains: &WindowChains, pins: &BTreeMap<String, bool>) -> BTreeMap<String, bool> {
-    let chains = without_main(chains);
+    let mut chains=chains.clone();chains.sanitize(crate::window_chain::eligible);
     pins.iter().map(|(member, own)| {
         let head = chains.head(member);
         (member.clone(), pins.get(&head).copied().unwrap_or(*own))
@@ -13,16 +13,10 @@ pub fn inherited_pins(chains: &WindowChains, pins: &BTreeMap<String, bool>) -> B
 
 /// Returns changed pin values for the requested member's entire native chain.
 pub fn pin_chain(chains: &WindowChains, pins: &BTreeMap<String, bool>, member: &str, pinned: bool) -> BTreeMap<String, bool> {
-    let chains = without_main(chains);
+    let mut chains=chains.clone();chains.sanitize(crate::window_chain::eligible);
     chains.suffix(&chains.head(member)).into_iter()
         .filter(|label| pins.get(label).copied() != Some(pinned))
         .map(|label| (label, pinned)).collect()
-}
-
-fn without_main(chains: &WindowChains) -> WindowChains {
-    let mut chains = chains.clone();
-    chains.retain(|label| label != "main");
-    chains
 }
 
 #[cfg(test)]
@@ -86,11 +80,11 @@ mod tests {
     }
 
     #[test]
-    fn main_is_an_independent_singleton_even_if_untrusted_links_contain_it() {
+    fn manager_participates_in_pin_inheritance_and_chain_toggles() {
         let chains = chain(&[("main", "card-a"), ("card-a", "card-b")]);
         let before = pins(&[("main", true), ("card-a", false), ("card-b", true)]);
-        assert_eq!(inherited_pins(&chains, &before), pins(&[("main", true), ("card-a", false), ("card-b", false)]));
-        assert_eq!(pin_chain(&chains, &before, "main", false), pins(&[("main", false)]));
+        assert_eq!(inherited_pins(&chains, &before), pins(&[("main", true), ("card-a", true), ("card-b", true)]));
+        assert_eq!(pin_chain(&chains, &before, "main", false), pins(&[("main", false), ("card-b", false)]));
         assert_eq!(pin_chain(&chains, &before, "card-b", true), pins(&[("card-a", true)]));
     }
 

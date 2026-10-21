@@ -8,7 +8,7 @@ import {uiText} from '../i18n/text.ts';
 import {watchDragRelease} from './drag-release.ts';
 import {CANVAS_PAN_START} from './useFixedCanvasDrag.ts';
 import {canvasGesture,type CanvasDragBindings} from '../core/canvas-drag.ts';
-import {registerEditor} from './drafts.ts';
+import {registerEditor,preparingUndo} from './drafts.ts';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import type {PlaneEntry} from '../core/types.ts';
 import {CARD_MIN_WIDTH,CARD_MIN_HEIGHT} from '../core/layout-metrics.ts';
@@ -150,7 +150,7 @@ export function CanvasViewport({parent,entries,visibleIds,renderCard,onCommit,on
  });
  useLayoutEffect(()=>{paintView();updateCoordinates();});
  useEffect(()=>{
-  const prepare=(event:Event):void=>{registerEditor(event,ink.flush().then(()=>normalizeRef.current(true)));};
+  const prepare=(event:Event):void=>{registerEditor(event,ink.flush().then(()=>preparingUndo(event)?undefined:normalizeRef.current(true)));};
   document.addEventListener('kkb:prepare-close',prepare);
   return()=>document.removeEventListener('kkb:prepare-close',prepare);
  },[]);

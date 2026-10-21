@@ -2,6 +2,9 @@
 //! tree parents, focus order, and native window existence belong to the caller.
 
 use serde::{Deserialize, Serialize};
+
+/// Card, extension and manager windows share one native chain contract.
+pub fn eligible(label:&str)->bool {label=="main" || label.starts_with("card-")&&label.len()>5}
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]

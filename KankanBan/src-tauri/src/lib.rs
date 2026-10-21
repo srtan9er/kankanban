@@ -366,6 +366,7 @@ pub fn run() {
             desktop::window_preferences,
             desktop::set_note_mode,
             desktop::move_note,
+            desktop::set_window_snap_distance,
             desktop::begin_window_drag,
             desktop::cancel_window_drag,
             desktop::raise_window_chain,
