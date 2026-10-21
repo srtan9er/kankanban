@@ -1,3 +1,4 @@
+import {editorHistoryFeedback} from './history-feedback.ts';
 import {emptyTableMarkup,nameInsertedTables} from '../core/table-markdown.ts';
 import {forwardRef,useContext,useImperativeHandle,useLayoutEffect,useRef,type ClipboardEvent,type DragEvent,type FocusEventHandler,type KeyboardEventHandler,type PointerEventHandler,type ClipboardEventHandler,type DragEventHandler} from 'react';
 import {EditMode} from './edit-mode.ts';
@@ -52,7 +53,7 @@ export const MarkdownEditor=forwardRef<HTMLDivElement,MarkdownEditorProps>(funct
  const emit=(next:string)=>{emitted.current=next;onChange(next);caretFollower.current?.request();};
  const restore=(redo:boolean)=>{
   const element=host.current;if(!element || locked || composing.current)return;const state=history.current,index=state.index+(redo?1:-1);if(index<0 || index>=state.entries.length)return;
-  state.entries[state.index]!.selection=getMarkdownEditorRange(element);state.index=index;const entry=state.entries[index]!;renderMarkdownEditor(element,entry.value);setMarkdownEditorSelection(element,entry.selection.start,entry.selection.end,entry.selection.backward);beforeRecorded.current=false;emit(entry.value);
+  const before=readMarkdownEditor(element);state.entries[state.index]!.selection=getMarkdownEditorRange(element);state.index=index;const entry=state.entries[index]!;renderMarkdownEditor(element,entry.value);setMarkdownEditorSelection(element,entry.selection.start,entry.selection.end,entry.selection.backward);beforeRecorded.current=false;emit(entry.value);editorHistoryFeedback(element,redo,before,entry.value);
  };
  nativeHistory.current=restore;
  useLayoutEffect(()=>{

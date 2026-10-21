@@ -1,17 +1,16 @@
-import {createContext,useEffect,useState} from 'react';
+import {createContext,useEffect,useRef,useState} from 'react';
 import type {InkDocument} from '../core/drawing.ts';
-import {undoDescription,type UndoPreview} from '../core/undo-preview.ts';
+import {undoDescription} from '../core/undo-preview.ts';
+import type {HistoryNotice} from '../core/scoped-history.ts';
 import {uiText} from '../i18n/text.ts';
-import {Icon} from './icons/Icon.tsx';
 export type InkUndoResult={before:InkDocument;after:InkDocument};
-export const UndoActions=createContext<{undoInk:(id:string)=>Promise<InkUndoResult|null>}|null>(null);
-export function UndoControl({next,last,busy,run,manager=false}:{next:UndoPreview|null;last:UndoPreview|null;busy:boolean;run:()=>void;manager?:boolean}){
- const [focused,setFocused]=useState(()=>document.hasFocus());
+export const UndoActions=createContext<{undoInk:(id:string)=>Promise<InkUndoResult|null>;redoInk?:(id:string)=>Promise<InkUndoResult|null>}|null>(null);
+/** Ephemeral feedback is outside the document and never takes pointer or keyboard focus. */
+export function HistoryNotification({notice,manager=false,duration=3500}:{notice:HistoryNotice|null;manager?:boolean;duration?:number}){
+ const [focused,setFocused]=useState(()=>document.hasFocus()),[shown,setShown]=useState<HistoryNotice|null>(null),seen=useRef(new Set(notice?[notice.key]:[]));
  useEffect(()=>{const on=()=>setFocused(true),off=()=>setFocused(false);window.addEventListener('focus',on);window.addEventListener('blur',off);return()=>{window.removeEventListener('focus',on);window.removeEventListener('blur',off);};},[]);
- if(!manager&&!focused)return null;
- const description=next?uiText('undo.next',{arg0:undoDescription(next)}):uiText('undo.none');
- return <div className="undo-control" onPointerDown={event=>{event.preventDefault();event.stopPropagation();}}>
-  <button className="undo-button toolbar-button" type="button" disabled={!next||busy} onClick={run} title={description} aria-label={description}><Icon name="undo"/><span className="undo-description">{description}</span></button>
-  {last&&<span className="undo-feedback" role="status" title={undoDescription(last)}>{uiText('undo.done',{arg0:undoDescription(last)})}</span>}
- </div>;
+ useEffect(()=>{if(!notice||seen.current.has(notice.key))return;seen.current.add(notice.key);if(seen.current.size>32)seen.current.delete(seen.current.values().next().value!);if(manager||focused)setShown(notice);},[notice?.key,manager,focused]);
+ useEffect(()=>{if(!shown)return;const timer=setTimeout(()=>setShown(null),duration);return()=>clearTimeout(timer);},[shown?.key,duration]);
+ if(!shown||!manager&&!focused)return null;
+ return <div className="history-notification" role="status" aria-live="polite">{uiText(shown.direction==='undo'?'undo.done':'undo.redone',{arg0:undoDescription(shown.entry)})}</div>;
 }

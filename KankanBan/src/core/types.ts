@@ -89,6 +89,8 @@ export type CardFields = {
 // ── §4.1 事件 ──────────────────────────────────────────────────────────────────
 
 export type Envelope = {
+  /** Appended compensation; ordinary event reducers remain unchanged. */
+  history?:{unitId:string;direction:'undo'|'redo'};
   actor?:import('./collaboration.ts').Actor;
   /** One user action may contain several ordinary events; undo treats it as a unit. */
   transactionId?: string;

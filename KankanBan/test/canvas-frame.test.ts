@@ -1,3 +1,4 @@
+import {ScopedHistory} from '../src/core/scoped-history.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createMemoryFs} from '../src/platform/memory-fs-ops.ts';
@@ -16,4 +17,11 @@ test('invalid presentation frames reject before changing any content or undo his
  const s=openSession('/invalid-frame',{ops:createMemoryFs().ops}),parent=createCard(s,{parentId:null,title:'Plane',layout:'plane'}),before=JSON.stringify(s.events);
  assert.throws(()=>executeAction(s,{kind:'doodle-update',id:parent,document:emptyInk('ink'),frame:{offsets:{'stroke:bad':{x:Infinity,y:0}}}}));
  assert.equal(JSON.stringify(s.events),before);assert.equal(s.state.cards.get(parent)!.doodle,null);
+});
+
+
+test('canvas attachment transactions use the plane card history and restore positions atomically',()=>{
+ const s=openSession('/frame-history',{ops:createMemoryFs().ops}),parent=createCard(s,{parentId:null,layout:'plane'}),a=createCard(s,{parentId:parent,plane:{x:100,y:100,w:140,h:70,z:0}}),b=createCard(s,{parentId:parent,plane:{x:1000,y:100,w:140,h:70,z:1}}),h=new ScopedHistory();
+ const frame={offsets:{[`card:${a}`]:{x:0,y:0},[`card:${b}`]:{x:-740,y:0},'stroke:s':{x:0,y:0}}},document={...emptyInk('ink',2000,600),strokes:[{id:'s',color:'text' as const,width:3,points:[{x:90,y:90},{x:410,y:180}]}]};
+ executeAction(s,{kind:'doodle-update',id:parent,document,frame});assert.equal((s.state.children.get(parent)![1] as {x:number}).x,260);assert.ok(h.peek(s,'undo',parent));h.run(s,'undo',parent);assert.equal((s.state.children.get(parent)![1] as {x:number}).x,1000);assert.equal(s.state.cards.get(parent)!.doodle,null);h.run(s,'redo',parent);assert.equal((s.state.children.get(parent)![1] as {x:number}).x,260);assert.equal(s.state.cards.get(parent)!.doodle!.strokes.length,1);
 });

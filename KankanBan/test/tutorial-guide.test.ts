@@ -60,7 +60,7 @@ test('course has four faces and a valid graph, including the real prefab-library
  assert.deepEqual(tutorialCards.filter(c=>c.parent==='root').map(c=>c.key),['faceA','faceB','faceC','faceD']);
  for(const key of ['a1','a2','a3','a4','a5','a6','a7','a8','b1','b2','b3','b4','b5','c1','c2'])assert.ok(keys.has(key),key);
  for(const card of tutorialCards){assert.ok(card.parent===null||keys.has(card.parent)||card.parent==='003'&&card.isPrefab,card.key);assert.ok(uiText(card.title).trim());assert.ok(uiText(card.content).trim());}
- assert.equal(tutorialCards.filter(c=>c.parent==='faceA').length,8);assert.equal(tutorialCards.filter(c=>c.parent==='faceB').length,6);assert.equal(tutorialCards.filter(c=>c.parent==='faceC').length,2);
+ assert.equal(tutorialCards.filter(c=>c.parent==='faceA').length,8);assert.equal(tutorialCards.filter(c=>c.parent==='faceB').length,7);assert.equal(tutorialCards.filter(c=>c.parent==='faceC').length,2);
 });
 test('guide creation has valid tree, board columns, plane entries, named table and prefab practice',()=>{
  const disk=createMemoryFs(),s=openSession('/guide',{ops:disk.ops});const root=ensureTutorial(s);

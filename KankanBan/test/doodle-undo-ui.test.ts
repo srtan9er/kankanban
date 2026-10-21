@@ -19,27 +19,47 @@ async function fixture(){const b=createBufferedFs(),disk=createMemoryFs(),sessio
 const tool=(f:Awaited<ReturnType<typeof fixture>>,index=0)=>f.host.querySelectorAll<HTMLButtonElement>('.ink-pill button[aria-pressed]')[index]!;
 async function stroke(f:Awaited<ReturnType<typeof fixture>>,finish=true){const surface=f.host.querySelector('.doodle-layer')!;await act(async()=>{pointer(surface,'pointerdown');pointer(surface,'pointermove',60,50);if(finish)pointer(surface,'pointerup',60,50);});return surface;}
 
-test('drawing mode uses the shared undo transaction instead of appending an inverse drawing save',async()=>{
- const f=await fixture();try{await act(async()=>tool(f).click());const before=f.controller.session.events.length;await stroke(f);assert.equal(f.controller.session.state.cards.get(f.id)!.doodle!.strokes.length,1);await act(async()=>key(tool(f)));assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,0);assert.equal(f.controller.session.events.length,before,'undo must remove the original transaction');assert.match(f.host.querySelector('.undo-feedback')?.textContent??'',/绘制|涂鸦/);assert.match(f.host.querySelector('.undo-feedback')?.textContent??'',/Drawing card/);}finally{await f.close();}
+test('drawing mode uses shared scoped history and appends one durable compensation',async()=>{
+ const f=await fixture();try{await act(async()=>tool(f).click());const before=f.controller.session.events.length;await stroke(f);assert.equal(f.controller.session.state.cards.get(f.id)!.doodle!.strokes.length,1);await act(async()=>key(tool(f)));assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,0);assert.ok(f.controller.session.events.length>before,'scoped undo appends a compensation');assert.equal(f.controller.session.events.at(-1)?.history?.direction,'undo');assert.match(f.host.querySelector('.history-notification')?.textContent??'',/绘制|涂鸦/);assert.match(f.host.querySelector('.history-notification')?.textContent??'',/Drawing card/);}finally{await f.close();}
 });
 test('Ctrl+Z can undo the current held stroke and the same eraser gesture restores every removed stroke',async()=>{
- const f=await fixture();try{await act(async()=>tool(f).click());await stroke(f,false);await act(async()=>key());assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,0,'held stroke must not block undo');await stroke(f);await act(async()=>tool(f,1).click());const surface=f.host.querySelector('.doodle-layer')!;await act(async()=>{pointer(surface,'pointerdown');pointer(surface,'pointerup');});assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,0);assert.match(f.host.querySelector('.undo-description')?.textContent??'',/擦除.*Drawing card.*1/);await act(async()=>key());assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,1);assert.equal(tool(f,1).getAttribute('aria-pressed'),'true');}finally{await f.close();}
+ const f=await fixture();try{await act(async()=>tool(f).click());await stroke(f,false);await act(async()=>key());assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,0,'held stroke must not block undo');await stroke(f);await act(async()=>tool(f,1).click());const surface=f.host.querySelector('.doodle-layer')!;await act(async()=>{pointer(surface,'pointerdown');pointer(surface,'pointerup');});assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,0);assert.match(f.controller.historyScopes[f.id]?.undo?.kind??'',/擦除/);await act(async()=>key());assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,1);assert.equal(tool(f,1).getAttribute('aria-pressed'),'true');}finally{await f.close();}
 });
-test('manager and mirrored focused card show the same next undo and completed undo feedback',async()=>{
+test('manager and focused card show transient completed-history feedback without an undo button',async()=>{
  const f=await fixture();const host=document.createElement('div'),root=createRoot(host);document.body.append(host);try{
   await act(async()=>tool(f).click());await stroke(f);const mirror=new WorkspaceController(openSession('/mirror',{ops:createMemoryFs().ops}),emptyViewState(),createBufferedFs(),toAsync(createMemoryFs().ops));mirror.accept(f.controller.snapshot());
-  await act(async()=>root.render(createElement(WorkspaceApp,{controller:mirror})));assert.match(host.querySelector('.undo-description')?.textContent??'',/绘制.*Drawing card.*1/);
-  await act(async()=>f.host.querySelector<HTMLButtonElement>('.undo-control button')!.click());await act(async()=>mirror.accept(f.controller.snapshot()));assert.match(host.querySelector('.undo-feedback')?.textContent??'',/已撤销.*绘制/);
-  await act(async()=>window.dispatchEvent(new Event('blur')));assert.equal(f.host.querySelector('.undo-control'),null,'unfocused card does not display another window status');assert.ok(host.querySelector('.undo-control'),'manager always displays undo status');
+  await act(async()=>root.render(createElement(WorkspaceApp,{controller:mirror})));assert.equal(host.querySelector('.undo-control'),null);assert.match(mirror.historyScopes[f.id]?.undo?.kind??'',/绘制/);
+  await act(async()=>key());await act(async()=>mirror.accept(f.controller.snapshot()));assert.match(host.querySelector('.history-notification')?.textContent??'',/已撤销.*绘制/);
+  await act(async()=>window.dispatchEvent(new Event('blur')));assert.equal(f.host.querySelector('.history-notification'),null,'unfocused card does not display another window status');assert.ok(host.querySelector('.history-notification'),'manager displays the shared notification');
  }finally{await act(async()=>root.unmount());host.remove();await f.close();}
 });
 
 
 test('drawing undo and redo remain durable, and an eraser miss creates no history entry',async()=>{
- const f=await fixture();try{await act(async()=>tool(f).click());await stroke(f);const events=f.controller.session.events.length;await act(async()=>key());assert.equal(f.controller.session.events.length,events-1);await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'y',ctrlKey:true,bubbles:true,cancelable:true})));assert.equal(f.controller.session.state.cards.get(f.id)!.doodle!.strokes.length,1);await act(async()=>tool(f,1).click());const n=f.controller.session.events.length,surface=f.host.querySelector('.doodle-layer')!;await act(async()=>{pointer(surface,'pointerdown',500,500);pointer(surface,'pointerup',500,500);});assert.equal(f.controller.session.events.length,n);await act(async()=>key());assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,0);}finally{await f.close();}
+ const f=await fixture();try{await act(async()=>tool(f).click());await stroke(f);const events=f.controller.session.events.length;await act(async()=>key());assert.equal(f.controller.session.events.length,events+1);await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'y',ctrlKey:true,bubbles:true,cancelable:true})));assert.equal(f.controller.session.state.cards.get(f.id)!.doodle!.strokes.length,1);await act(async()=>tool(f,1).click());const n=f.controller.session.events.length,surface=f.host.querySelector('.doodle-layer')!;await act(async()=>{pointer(surface,'pointerdown',500,500);pointer(surface,'pointerup',500,500);});assert.equal(f.controller.session.events.length,n);await act(async()=>key());assert.equal(f.host.querySelectorAll('.doodle-layer polyline').length,0);}finally{await f.close();}
 });
 
-test('a focused extension shell also displays the shared card undo description',async()=>{
+test('a focused extension shell also receives completed-history notifications',async()=>{
  const f=await fixture();const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
- try{await act(async()=>{root.render(createElement(WorkspaceApp,{controller:f.controller,cardId:'ext-git'}));});await act(async()=>window.dispatchEvent(new Event('focus')));assert.match(host.querySelector('.extension-note .undo-description')?.textContent??'',/新建.*Drawing card/);}finally{await act(async()=>root.unmount());host.remove();await f.close();}
+ try{await act(async()=>{root.render(createElement(WorkspaceApp,{controller:f.controller,cardId:'ext-git'}));});await act(async()=>window.dispatchEvent(new Event('focus')));assert.equal(host.querySelector('button.undo-button'),null);await act(async()=>{await f.controller.execute({kind:'edit',id:f.id,field:'content',value:'Changed'});await f.controller.execute({kind:'history',scope:f.id,direction:'undo'});});assert.match(host.querySelector('.history-notification')?.textContent??'',/已撤销.*Drawing card/);}finally{await act(async()=>root.unmount());host.remove();await f.close();}
+});
+
+
+test('card keyboard history ignores another card and supports Ctrl+Y after undo',async()=>{
+ const f=await fixture();try{
+  let other='';await act(async()=>{other=(await f.controller.execute({kind:'create',parent:null,title:'Other'})).createdId!;});
+  await act(async()=>{await f.controller.execute({kind:'edit',id:f.id,field:'content',value:'Mine'});await f.controller.execute({kind:'edit',id:other,field:'content',value:'Keep other'});});
+  await act(async()=>key());assert.equal(f.controller.session.state.cards.get(f.id)?.content,'Keep text');assert.equal(f.controller.session.state.cards.get(other)?.content,'Keep other');
+  await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'y',ctrlKey:true,bubbles:true,cancelable:true})));assert.equal(f.controller.session.state.cards.get(f.id)?.content,'Mine');assert.match(f.host.querySelector('.history-notification')?.textContent??'',/已重做/);assert.equal(f.host.querySelector('button.undo-button'),null);
+ }finally{await f.close();}
+});
+
+
+test('deleting a child routes the next shortcut to shared tree history and restores the whole child',async()=>{
+ const f=await fixture();try{
+  let child='';await act(async()=>{child=(await f.controller.execute({kind:'create',parent:f.id,title:'Child'})).createdId!;});
+  await act(async()=>f.host.querySelector<HTMLButtonElement>('.child-delete')!.click());
+  await act(async()=>f.host.querySelector<HTMLButtonElement>('[role=alertdialog] .danger-button')!.click());assert.equal(f.controller.session.state.cards.get(child)?.deleted,true);
+  await act(async()=>key());assert.equal(f.controller.session.state.cards.get(child)?.deleted,false);assert.equal(f.controller.session.state.children.get(f.id)?.[0]?.id,child);assert.match(f.host.querySelector('.history-notification')?.textContent??'',/已撤销.*删除/);
+ }finally{await f.close();}
 });

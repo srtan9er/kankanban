@@ -1,3 +1,4 @@
+import {ScopedHistory,type HistoryDirection,type HistoryNotice} from '../core/scoped-history.ts';
 import {validCanvasView,type CanvasView} from '../core/canvas-view.ts';
 import {validSnapDistance} from '../core/window-snap.ts';
 import {undoPreview,type UndoPreview} from '../core/undo-preview.ts';
@@ -29,12 +30,12 @@ import { windowCards } from '../core/windows.ts';
 import type { BufferedFs } from '../platform/buffered-fs-ops.ts';
 import type { AsyncFsOps } from '../platform/async-fs-ops.ts';
 
-export type Request = {kind:'canvas-view';windowId:string;cardId:string;view:CanvasView} | {kind:'window-snap-distance';distance:number} | {kind:'theme';theme:string} | {kind:"extension-control";id:string;method:"install"|"enable"|"disable"|"uninstall"|"configure";config?:Record<string,unknown>} | {kind:"extension-invoke";id:string;method:string;args:Record<string,unknown>} | {kind:"extension-job";jobId:number} | {kind:"extension-result";id:string;method:string;jobId:number;actor:Actor;result:unknown} | Action | {kind:'images-import';id:string;inputs:ImageImportInput[];offset?:number;beforeContent?:string} | {kind:'share-export';id:string} | {kind:'share-import';parent:string|null} | {kind:'window-state';windowLabel:string;changes:Record<string,unknown>} | {kind:'workspace';path:string|null} | {kind:'mcp';tool:string;args:Record<string,unknown>;context?:McpContext|undefined} | {kind:'signature';name:string} | {kind:'tutorial'} | {kind:'skin';skin:SkinId} | {kind:'interaction';canvasDragBindings:CanvasDragBindings} | { kind: 'appearance'; cardRadius: number } | { kind: 'window'; id: string; open: boolean } | { kind: 'close-all' } | { kind: 'float'; id: string }
+export type Request = {kind:'history';direction:HistoryDirection;scope:string|null;expectedEventId?:string} | {kind:'canvas-view';windowId:string;cardId:string;view:CanvasView} | {kind:'window-snap-distance';distance:number} | {kind:'theme';theme:string} | {kind:"extension-control";id:string;method:"install"|"enable"|"disable"|"uninstall"|"configure";config?:Record<string,unknown>} | {kind:"extension-invoke";id:string;method:string;args:Record<string,unknown>} | {kind:"extension-job";jobId:number} | {kind:"extension-result";id:string;method:string;jobId:number;actor:Actor;result:unknown} | Action | {kind:'images-import';id:string;inputs:ImageImportInput[];offset?:number;beforeContent?:string} | {kind:'share-export';id:string} | {kind:'share-import';parent:string|null} | {kind:'window-state';windowLabel:string;changes:Record<string,unknown>} | {kind:'workspace';path:string|null} | {kind:'mcp';tool:string;args:Record<string,unknown>;context?:McpContext|undefined} | {kind:'signature';name:string} | {kind:'tutorial'} | {kind:'skin';skin:SkinId} | {kind:'interaction';canvasDragBindings:CanvasDragBindings} | { kind: 'appearance'; cardRadius: number } | { kind: 'window'; id: string; open: boolean } | { kind: 'close-all' } | { kind: 'float'; id: string }
   | {kind:'markdown-editor-options';options:Partial<MarkdownEditorOptions>}
   | { kind: 'view'; id: string; cardId?:string; layout?:import('../core/types.ts').Layout; focus?: string; contentHeight?: number; childArea?: { width: number; height: number } };
 export type Snapshot = { cards: [string, Session['state']['cards'] extends Map<string, infer V> ? V : never][];
   children: [string, Session['state']['children'] extends Map<string, infer V> ? V : never][];
-  seq: number; view: ViewState; undoCount: number; revision: number; undo?:UndoPreview|null; lastUndo?:UndoPreview|null };
+  seq: number; view: ViewState; undoCount: number; revision: number; undo?:UndoPreview|null; lastUndo?:UndoPreview|null;historyScopes?:Record<string,{undo:UndoPreview|null;redo:UndoPreview|null}>;historyNotice?:HistoryNotice|null };
 export const READ_ONLY_MCP_TOOLS=new Set(['read_operations','ack_operations','read_tree','read_card','list_children','search','get_doodle','get_card_location','get_workspace','list_windows','inspect_window','capture_window']);
 
 export class WorkspaceController {
@@ -74,6 +75,10 @@ export class WorkspaceController {
   error = '';
   busy = false;
   undoCount = 0;
+  readonly history=new ScopedHistory();
+  historyScopes:Record<string,{undo:UndoPreview|null;redo:UndoPreview|null}>={};
+  historyNotice:HistoryNotice|null=null;
+  private pendingHistoryNotice:HistoryNotice|null=null;
   nextUndo:UndoPreview|null=null;
   lastUndo:UndoPreview|null=null;
   session: Session;
@@ -88,6 +93,7 @@ export class WorkspaceController {
     this.normalizeWindowFocus();
     this.undoCount = session.events.length;
     this.nextUndo=undoPreview(session.state,session.events);
+    this.historyScopes=this.history.summaries(session);
     this.journal=new OperationJournal(session.root,buffer.ops,session.clock,session.newId);
     this.journal.importEvents(session.events);
   }
@@ -105,13 +111,14 @@ export class WorkspaceController {
   }
   private changed(): void { this.revision++; for (const fn of this.listeners) fn(); }
   getRevision = (): number => this.revision;
+  showHistoryNotice(notice:HistoryNotice):void{this.historyNotice=notice;this.changed();}
   snapshot(): Snapshot { return { cards: [...this.session.state.cards], children: [...this.session.state.children],
-    seq: this.session.state.lastAppliedSeq, view: this.view, undoCount: this.session.events.length, revision: this.revision,undo:this.nextUndo,lastUndo:this.lastUndo }; }
+    seq: this.session.state.lastAppliedSeq, view: this.view, undoCount: this.session.events.length, revision: this.revision,undo:this.nextUndo,lastUndo:this.lastUndo,historyScopes:this.historyScopes,historyNotice:this.historyNotice }; }
   accept(snapshot: Snapshot): void {
     this.session.state = { cards: new Map(snapshot.cards), children: new Map(snapshot.children), lastAppliedSeq: snapshot.seq };
     this.view = snapshot.view;
     this.undoCount = snapshot.undoCount;
-    this.nextUndo=snapshot.undo??null;this.lastUndo=snapshot.lastUndo??null;
+    this.nextUndo=snapshot.undo??null;this.lastUndo=snapshot.lastUndo??null;this.historyScopes=snapshot.historyScopes??{};this.historyNotice=snapshot.historyNotice??null;
     this.changed();
   }
   execute(request: Request,beforeExecute?:()=>Promise<void>,desktopExecute?:(tool:string,args:Record<string,unknown>)=>Promise<unknown>): Promise<{ createdId?: string; createdWindowId?:string; toolResult?:unknown }> {
@@ -208,6 +215,10 @@ export class WorkspaceController {
         const opened=freshWindow(this.view,id);
         this.view={...opened.view,tutorialCardId:id,tutorialEdition:TUTORIAL_EDITION,windows:{...opened.view.windows,[opened.windowId]:{...windowViewFor(opened.view,opened.windowId),childArea:{width:260,height:160}}}};
         result={createdId:id,createdWindowId:opened.windowId};
+      } else if(request.kind==='history'){
+        if(!['undo','redo'].includes(request.direction)||(request.scope!==null&&typeof request.scope!=='string'))throw new Error(uiText('undo.changed'));
+        const entry=this.history.run(this.session,request.direction,request.scope,request.expectedEventId);
+        if(entry)this.pendingHistoryNotice={key:this.session.events.at(-1)!.id,direction:request.direction,entry};
       } else if(request.kind==='canvas-view'){
         const card=this.session.state.cards.get(request.cardId);
         if(!card||card.deleted||rendererOf(this.session.state,request.cardId)!=='plane'||typeof request.windowId!=='string'||request.windowId.length>220||!validCanvasView(request.view))throw new Error(uiText('drawing.invalid'));
@@ -291,17 +302,19 @@ export class WorkspaceController {
         this.journal.record(actor,request.kind==='mcp'?request.tool:request.kind,{request:compactChange(request.kind==='mcp'?request.args:request.kind==='images-import'?imageRequestSummary(request):request),events:compactChange(events),undone:compactChange(undone),eventKeys:events.map(eventKey)},this.session.events);
       }
       await this.buffer.flushTo(this.backend);
-      if(this.session.events.length<eventCount)this.lastUndo=undoing;
+      if(this.pendingHistoryNotice){this.historyNotice=this.pendingHistoryNotice;this.pendingHistoryNotice=null;}
+      if(this.session.events.length<eventCount){this.lastUndo=undoing;if(undoing)this.historyNotice={key:this.session.newId(),direction:'undo',entry:undoing};}
       else if(this.session.events.length>eventCount)this.lastUndo=null;
       this.status = uiText("webview/controller.text001");
       this.undoCount = this.session.events.length;
       this.nextUndo=undoPreview(this.session.state,this.session.events);
+      this.historyScopes=this.history.summaries(this.session);
       return result;
     });
     this.queue = task.catch(error => { this.error = error instanceof Error ? error.message : String(error); this.status = uiText("webview/controller.text007"); })
-      .finally(() => { this.busy = false; this.nextUndo=undoPreview(this.session.state,this.session.events);this.changed(); });
+      .finally(() => { this.busy = false; this.nextUndo=undoPreview(this.session.state,this.session.events);this.historyScopes=this.history.summaries(this.session);this.changed(); });
     return task;
   }
   async flush(): Promise<void> { await this.queue; this.journal.sealPending();await this.buffer.flushTo(this.backend); }
-  async retry(): Promise<void> { await this.flush(); this.error = ''; this.status = uiText("webview/controller.text001"); this.changed(); }
+  async retry(): Promise<void> { await this.flush();if(this.pendingHistoryNotice){this.historyNotice=this.pendingHistoryNotice;this.pendingHistoryNotice=null;} this.error = ''; this.status = uiText("webview/controller.text001"); this.changed(); }
 }

@@ -1,3 +1,5 @@
+import {HISTORY_FEEDBACK} from './history-feedback.ts';
+import type {HistoryNotice} from '../core/scoped-history.ts';
 import {connectDesktopDrag} from './desktop-drag.ts';
 import {cardIdFromLabel,windowIdFromLabel,windowAnchor,windowLabel} from '../core/window-identity.ts';
 import {connectWindowPositions} from './window-position-sync.ts';
@@ -40,12 +42,12 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
     if (main) {
       if((closing || switching) && action?.kind==='extension-invoke')throw new Error(uiText('extensions.busy'));
       if(action?.kind==='extension-job')return c.execute(action);
-      if (action && ((action.kind === 'mcp' && !READ_ONLY_MCP_TOOLS.has(action.tool)) || ['images-import','images-update','share-export','share-import'].includes(action.kind) || action.kind === 'tutorial' || action.kind === 'close-all' || action.kind === 'float' || action.kind === 'move' || action.kind === 'canvas-drop' || action.kind === 'delete' || action.kind === 'prefab-sync' || action.kind === 'undo' || action.kind === 'window')) await prepareWindows(action?.kind==='undo'||action?.kind==='mcp'&&action.tool==='undo'?'undo':undefined);
+      if (action && ((action.kind === 'mcp' && !READ_ONLY_MCP_TOOLS.has(action.tool)) || ['images-import','images-update','share-export','share-import'].includes(action.kind) || action.kind === 'tutorial' || action.kind === 'close-all' || action.kind === 'float' || action.kind === 'move' || action.kind === 'canvas-drop' || action.kind === 'delete' || action.kind === 'prefab-sync' || action.kind === 'undo' || action.kind==='history'&&action.scope===null || action.kind === 'window')) await prepareWindows(action?.kind==='undo'||action?.kind==='history'||action?.kind==='mcp'&&action.tool==='undo'?'undo':undefined);
       if (action === null) await c.flush();
       if(action?.kind==='mcp' && (switching || closing))throw new Error(uiText('native/mcpBridge.stopped'));
       const result = action === null ? {} : await c.execute(action,action.kind==='mcp'?async()=>{if(switching || closing)throw new Error(uiText('native/mcpBridge.stopped'));await beforeExecute?.();}:undefined,desktopTool);
       await emit(`${CHANNEL}:snapshot`, c.snapshot());
-      const errors = await windows.sync(wantedDesktopViews(c.session.state,c.view));
+      const errors = action?.kind==='history'&&action.scope!==null?[]:await windows.sync(wantedDesktopViews(c.session.state,c.view));
       if (errors.length) errorHandler(errors.join('；'));
       if(action?.kind==='tutorial' && result.createdWindowId)await windows.open(result.createdWindowId);
       if(action?.kind==='float' && result.createdWindowId)await windows.open(result.createdWindowId);
@@ -55,6 +57,10 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
     return mirror!.request(action);
   };
   const unlisteners: (() => void)[] = [];
+  const feedback=(event:Event)=>{void emit(`${CHANNEL}:history-feedback`,(event as CustomEvent<HistoryNotice>).detail).catch(error=>errorHandler(String(error)));};
+  document.addEventListener(HISTORY_FEEDBACK,feedback);unlisteners.push(()=>document.removeEventListener(HISTORY_FEEDBACK,feedback));
+  unlisteners.push(await listen<HistoryNotice>(`${CHANNEL}:history-feedback`,event=>c.showHistoryNotice(event.payload)));
+
   if(label==='main' || cardIdFromLabel(label)!==null){
     let disposed=false;
     const raiseChain=():void=>{void invoke('raise_window_chain').catch(error=>{if(!disposed)errorHandler(String(error));});};

@@ -559,9 +559,4 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 #root .proto-note .card-body-editor[data-body-editing="true"] .markdown-editor.content { cursor:text; user-select:text; }
 #root .edit-dialog .markdown-editor { width:100%; height:min(50vh,420px); padding:12px; border:1px solid var(--line); border-radius:6px; color:var(--text); background:var(--surface); font:13px/1.8 var(--md-mono-family,var(--kkb-mono-family)); }
 /* Keep undo scope visible without covering content, scrollbars or resize handles. */
-#root .undo-control { display:flex; flex:0 1 auto; flex-wrap:wrap; align-items:center; gap:4px 12px; min-width:0; font-size:11px; }
-#root .proto-note .undo-control { padding:2px 12px 4px; flex:none; }
-#root .undo-control .undo-button { display:flex; gap:5px; min-width:0; max-width:100%; padding:2px 6px; color:inherit; font-size:inherit; }
-#root .undo-description,#root .undo-feedback { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; max-width:100%; }
-#root .undo-feedback { color:var(--palette-text); opacity:.75; }
-#root .workspace-footer > span:has(.undo-control) { min-width:0; flex:1; }
+#root .history-notification { position:fixed; right:20px; bottom:20px; z-index:10000; max-width:min(420px,calc(100vw - 40px)); padding:10px 14px; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:var(--card-radius); box-shadow:0 4px 18px var(--palette-handle-shade-100-alpha-7); pointer-events:none; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }

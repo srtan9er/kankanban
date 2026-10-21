@@ -23,10 +23,10 @@ import { isTauri } from './tauri-backend.ts';
 import { Drafts, registerEditor } from './drafts.ts';
 import { CardRegions, type ChildArea } from './CardRegions.tsx';
 
-export function PrototypeNote({ card, viewId=card.id, send, close, children, breadcrumb, menuButton, undoControl, startDrag, extension = false, hideBody = false, waterfall = false, canvas = false, vertical = false, ordinary = true, childSize, add, dragBindings = canvasBindings({}) }: {
+export function PrototypeNote({ card, viewId=card.id, send, close, children, breadcrumb, menuButton, startDrag, extension = false, hideBody = false, waterfall = false, canvas = false, vertical = false, ordinary = true, childSize, add, dragBindings = canvasBindings({}) }: {
   extension?:boolean; dragBindings?: CanvasDragBindings; waterfall?: boolean; canvas?: boolean; hideBody?: boolean; vertical?: boolean; ordinary?: boolean; childSize?: ChildArea | undefined; add: () => void;
   viewId?:string|undefined; card: CardFields; send: (request: Request) => Promise<{ createdId?: string }>;
-  close?: (() => void) | undefined; children: ReactNode; breadcrumb: ReactNode; menuButton?: ReactNode;undoControl?:ReactNode;
+  close?: (() => void) | undefined; children: ReactNode; breadcrumb: ReactNode; menuButton?: ReactNode;
   startDrag?: ((id: string, event: ReactPointerEvent, mode?: CanvasDragAction) => void) | undefined;
 }) {
   const [toolbarTarget,setToolbarTarget]=useState<HTMLElement|null>(null);
@@ -140,7 +140,6 @@ export function PrototypeNote({ card, viewId=card.id, send, close, children, bre
       <button className="close" aria-label={uiText("webview/PrototypeNote.text013")} title={uiText("webview/PrototypeNote.text013")} onClick={() => { flush(); close?.(); }}><Icon name="close"/></button></div>
     </div>
     {!collapsed && <><div className="note-breadcrumb">{card.isPrefab && <span className="prefab-badge">{uiText("webview/PrototypeNote.text014")}</span>}{breadcrumb}<div className="note-command-tools">{!extension && <div className="note-body-tools" ref={setToolbarTarget}/>}{(menuButton || !extension) && <div className="card-action-tools toolbar-capsule">{menuButton}{!extension && <button className="share-card-button" title={uiText("share.export")} aria-label={uiText("share.export")} onClick={()=>void flushAsync().then(()=>send({kind:"share-export",id:card.id})).catch(error=>setError(String(error)))}><Icon name="share"/></button>}</div>}<PrefabSyncButtons card={card} send={send}/></div></div>
-      {undoControl}
       {error && <div className="note-error" role="alert">{error}<button onClick={() => { setError(''); flush(); }}>{uiText("webview/PrototypeNote.text015")}</button></div>}
       {!hideBody && ordinary ? <CardRegions vertical={vertical} saved={childSize} save={area=>{void send({kind:'view',id:viewId,cardId:card.id,layout:vertical?'ordered':'plain',childArea:area}).catch(e=>setError(String(e)));}} add={add} body={documentBody}>{children}</CardRegions> : <>{!hideBody && documentBody}<div className="note-children">{children}</div>{!canvas && (!hideBody || waterfall) && <button className="floating-add-card" aria-label={uiText("webview/PrototypeNote.text019")} title={uiText("webview/PrototypeNote.text019")} onClick={add}><AddIcon/></button>}</>}
       <button className="resize window-resize-handle" title={uiText("webview/PrototypeNote.text020")} onPointerDown={resize} /></>}

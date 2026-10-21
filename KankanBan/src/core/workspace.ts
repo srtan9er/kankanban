@@ -439,7 +439,8 @@ export function undoLast(session: Session): boolean {
     }
   }
 
-  writeState(session.root, restored, session.ops);
+  const changedCards=new Set([...restored.cards].filter(([id,card])=>session.state.cards.get(id)!==card).map(([id])=>id));
+  writeState(session.root, restored, session.ops,changedCards);
   rewriteLog(session.root, remaining, session.ops);
 
   session.state = restored;
@@ -744,4 +745,10 @@ export function transact<T>(session: Session, action: (draft: Session) => T): T 
   session.state = draft.state;
   session.events = [...session.events, ...grouped];
   return result;
+}
+
+/** Append a normal reducer event for a scoped undo/redo, inside transact. */
+export function emitHistoryEvent(session:Session,event:CardEvent,history:NonNullable<CardEvent['history']>):void{
+ const {transactionId:_transactionId,transactionSize:_transactionSize,history:_history,...payload}=event;
+ emit(session,{...payload,...envelope(session,event.cardId),history} as CardEvent);
 }

@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {WorkspaceController} from '../src/webview/controller.ts';
+import {createBufferedFs} from '../src/platform/buffered-fs-ops.ts';
+import {createMemoryFs} from '../src/platform/memory-fs-ops.ts';
+import {toAsync} from '../src/platform/async-fs-ops.ts';
+import {openSession} from '../src/core/workspace.ts';
+import {emptyViewState} from '../src/core/view-state.ts';
+test('scoped undo appends only its WAL delta and changed card; failed persistence emits no success notice until retry',async()=>{
+ const buffer=createBufferedFs(),disk=createMemoryFs(),backend=toAsync(disk.ops),c=new WorkspaceController(openSession('/history',{ops:buffer.ops}),emptyViewState(),buffer,backend);
+ let id='';for(let i=0;i<30;i++)id=(await c.execute({kind:'create',parent:null})).createdId!;
+ await c.execute({kind:'edit',id,field:'content',value:'New'});const before=disk.ops.readFile('/history/.kkb/events.jsonl'),write=backend.writeFile,writes:string[]=[];
+ backend.writeFile=async(path,data)=>{writes.push(path);return write(path,data);};
+ const append=backend.appendFile;backend.appendFile=async()=>{throw Error('disk unavailable');};
+ await assert.rejects(c.execute({kind:'history',scope:id,direction:'undo'}),/disk unavailable/);assert.equal(c.historyNotice,null);assert.ok(buffer.pendingCount());
+ backend.appendFile=append;await c.retry();assert.equal(c.snapshot().historyNotice?.direction,'undo');assert.equal(openSession('/history',{ops:disk.ops}).state.cards.get(id)?.content,'');
+ assert.ok(disk.ops.readFile('/history/.kkb/events.jsonl').startsWith(before));assert.equal(writes.filter(p=>p.includes('/cards/')&&p.includes('.md')).length,1);assert.equal(writes.filter(p=>p.includes('events.jsonl')).length,0);
+ const mirror=new WorkspaceController(openSession('/mirror',{ops:createMemoryFs().ops}),emptyViewState(),createBufferedFs(),toAsync(createMemoryFs().ops));mirror.accept(c.snapshot());assert.equal(mirror.historyScopes[id]?.redo?.cardId,id);assert.equal(mirror.historyNotice?.direction,'undo');
+ await c.execute({kind:'history',scope:id,direction:'redo'});assert.equal(c.snapshot().historyNotice?.direction,'redo');assert.equal(c.session.state.cards.get(id)?.content,'New');assert.equal(c.journal.operations.at(-1)?.operation,'history');
+});
