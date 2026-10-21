@@ -11,7 +11,7 @@ import {emptyViewState} from '../src/core/view-state.ts';
 
 type Call={command:string;args:Record<string,unknown>};
 const flush=async()=>{for(let index=0;index<12;index++)await Promise.resolve();await new Promise<void>(resolve=>setImmediate(resolve));};
-async function fixture(label:string,run:(f:{controller:WorkspaceController;calls:Call[];order:string[];press:(target:Element,button?:number)=>MouseEvent;raise:(handler:()=>Promise<void>)=>void;dispose:()=>void})=>Promise<void>){
+async function fixture(label:string,run:(f:{controller:WorkspaceController;calls:Call[];order:string[];request:Awaited<ReturnType<typeof connectDesktop>>['request'];press:(target:Element,button?:number)=>MouseEvent;raise:(handler:()=>Promise<void>)=>void;dispose:()=>void})=>Promise<void>){
  const globals=globalThis as unknown as Record<string,unknown>,record=window as unknown as Record<string,unknown>,previousGlobal=globals.__TAURI_INTERNALS__,previousWindow=record.__TAURI_INTERNALS__,previousEvents=record.__TAURI_EVENT_PLUGIN_INTERNALS__;
  const buffer=createBufferedFs(),session=openSession('/chain-press',{ops:buffer.ops}),id=createCard(session,{parentId:null,title:'Card',content:'Body'}),view=emptyViewState();view.extensions={git:{installed:false,enabled:false,config:{}}};
  const controller=new WorkspaceController(session,view,buffer,toAsync(createMemoryFs().ops)),callbacks=new Map<number,(event:unknown)=>void>(),listeners=new Map<number,{event:string;handler:number}>(),calls:Call[]=[],order:string[]=[];let serial=0,raise:()=>Promise<void>=async()=>{};
@@ -26,6 +26,7 @@ async function fixture(label:string,run:(f:{controller:WorkspaceController;calls
   }
   if(command==='plugin:window|outer_position')return {x:100,y:200};
   if(command==='plugin:window|scale_factor')return 1;
+  if(command==='card_window_labels'||command==='sync_card_windows')return [];
   if(command==='raise_window_chain'){order.push('raise');return raise();}
   return {};
  }};
@@ -34,7 +35,7 @@ async function fixture(label:string,run:(f:{controller:WorkspaceController;calls
  const dispose=()=>{if(!disposed){disposed=true;connection?.dispose();}};
  try{
   connection=await connectDesktop(controller,label);assert.equal(controller.error,'');void id;
-  await run({controller,calls,order,press:(target,button=0)=>{const event=new MouseEvent('pointerdown',{bubbles:true,cancelable:true,button,buttons:button===2?2:1});Object.defineProperty(event,'pointerId',{value:1});target.dispatchEvent(event);return event;},raise:handler=>{raise=handler;},dispose});
+  await run({controller,calls,order,request:connection.request,press:(target,button=0)=>{const event=new MouseEvent('pointerdown',{bubbles:true,cancelable:true,button,buttons:button===2?2:1});Object.defineProperty(event,'pointerId',{value:1});target.dispatchEvent(event);return event;},raise:handler=>{raise=handler;},dispose});
  }finally{
   dispose();await flush();
   for(const [object,key,value] of [[globals,'__TAURI_INTERNALS__',previousGlobal],[record,'__TAURI_INTERNALS__',previousWindow],[record,'__TAURI_EVENT_PLUGIN_INTERNALS__',previousEvents]] as const){if(value===undefined)delete object[key];else object[key]=value;}
@@ -58,4 +59,14 @@ for(const label of ['main','card-parent__one','card-ext-git__one'])test(`${label
 test('chain press failures are visible, while late failures after disposal do not mutate the controller',()=>fixture('card-parent__one',async f=>{
  f.raise(async()=>{throw new Error('native layering failed');});f.press(document.body,2);await flush();assert.match(f.controller.error,/native layering failed/);
  let reject!:(reason:Error)=>void;const pending=new Promise<void>((_,fail)=>{reject=fail;});f.raise(()=>pending);f.press(document.body);const before=f.controller.error;f.dispose();reject(new Error('obsolete layering failure'));await flush();assert.equal(f.controller.error,before);
+}));
+
+test('switching a card inside a window does not reconcile the entire native window set',()=>fixture('main',async f=>{
+ const id=[...f.controller.session.state.cards.values()].find(card=>card.title==='Card')!.id;
+ await f.controller.execute({kind:'window',id,open:true});
+ const before=f.calls.filter(call=>call.command==='sync_card_windows').length;
+ await f.request({kind:'view',id,focus:id});
+ assert.equal(f.calls.filter(call=>call.command==='sync_card_windows').length,before,'view-only navigation does not open or close any window');
+ await f.request({kind:'window',id,open:false});
+ assert.equal(f.calls.filter(call=>call.command==='sync_card_windows').length,before+1,'closing a window still reconciles native windows');
 }));

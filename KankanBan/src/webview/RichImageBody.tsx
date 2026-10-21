@@ -1,4 +1,6 @@
 import {Icon,DisclosureIcon} from './icons/Icon.tsx';
+import {useBlockFolds} from './MarkdownBlockFolds.tsx';
+import {prepareEditors} from './drafts.ts';
 import {readTextMetrics,type TextMetrics,type ParagraphMetric} from '../themes/metrics.ts';
 import {MONO_FONT_FAMILY} from '../themes/font-stacks.ts';
 import {EditMode} from './edit-mode.ts';
@@ -184,10 +186,8 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
  const [textMetrics,setTextMetrics]=useState<TextMetrics|null>(null);
  const [,refreshFontLayout]=useState(0);
  const [readOnlyExpanded,setReadOnlyExpanded]=useState<Set<string>>(()=>new Set());
- const foldBlocks=!!id&&!compact,[expandedBlocks,setExpandedBlocks]=useState<Set<string>>(()=>new Set()),[manualFolds,setManualFolds]=useState<Map<string,string>>(()=>new Map()),[foldedImages,setFoldedImages]=useState<Set<string>>(()=>new Set());
- const revealStamp=syntaxReveal?JSON.stringify([syntaxReveal.start,syntaxReveal.end,syntaxReveal.scope]):'';
- useEffect(()=>{setExpandedBlocks(new Set());setManualFolds(new Map());setFoldedImages(new Set());},[id]);
- useEffect(()=>{if(!syntaxReveal)setManualFolds(old=>old.size?new Map():old);},[!!syntaxReveal]);
+ const foldBlocks=!!id&&!compact,folding=useBlockFolds(id,text),[foldedImages,setFoldedImages]=useState<Set<string>>(()=>new Set());
+ useEffect(()=>{setFoldedImages(new Set());},[id]);
  const foldBusy=useRef(false);
  const parsed=useMemo(()=>parseCardImages(text,images),[text,images]);
  const references=useMemo(()=>parsed.map(reference=>reference.table?.collapsed && readOnlyExpanded.has(reference.displayName)?{...reference,table:{...reference.table,collapsed:false}}:reference),[parsed,readOnlyExpanded]);latest.current=text;
@@ -204,8 +204,9 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
  const reveal=useMemo(()=>markdownSyntaxRevealRanges(text,syntaxReveal),[text,syntaxReveal]);
  const blocks=useMemo(()=>bodyBlocks(text,references,geometry,reveal).map(block=>{if(block.kind!=='paragraph')return block;const metric=textMetrics?.paragraphs[block.task?'task':block.prefix?'list':block.tag];return metric?{...block,metric,size:metric.size,lineHeight:metric.lineHeight}:block;}),[text,references,preview?.placement.layout,textMetrics,reveal]);
  const blockKey=(block:Paragraph)=>`${block.tag}:${block.sourceStart ?? 0}`;
- const blockExpanded=(block:Paragraph)=>!foldBlocks||expandedBlocks.has(blockKey(block))||!!syntaxReveal&&(syntaxReveal.start!==0||syntaxReveal.end!==0)&&syntaxReveal.end>=(block.sourceStart ?? 0)&&syntaxReveal.start<(block.sourceEnd ?? text.length)&&manualFolds.get(blockKey(block))!==revealStamp;
- const toggleBlock=async(block:Paragraph)=>{const key=blockKey(block),open=blockExpanded(block);try{await prepare?.();setExpandedBlocks(old=>{const next=new Set(old);if(open)next.delete(key);else next.add(key);return next;});setManualFolds(old=>{const next=new Map(old);if(open)next.set(key,revealStamp);else next.delete(key);return next;});}catch(error){setError(String(error));}};
+ const blockExpanded=(block:Paragraph)=>!foldBlocks||(folding.folds[blockKey(block)]!==undefined?!folding.folds[blockKey(block)]:!!syntaxReveal&&(syntaxReveal.start!==0||syntaxReveal.end!==0)&&syntaxReveal.end>=(block.sourceStart ?? 0)&&syntaxReveal.start<(block.sourceEnd ?? text.length));
+ const setBlock=async(block:Paragraph,collapsed:boolean)=>{try{await prepareEditors();await folding.set(blockKey(block),collapsed);}catch(error){setError(String(error));}};
+ const toggleBlock=(block:Paragraph)=>setBlock(block,blockExpanded(block));
  const blockToggle=(block:Paragraph)=>{if(!foldBlocks)return null;const open=blockExpanded(block),label=uiText(block.tag==='pre'?(open?'markdown.collapseCode':'markdown.expandCode'):(open?'markdown.collapseQuote':'markdown.expandQuote'));return <button className="markdown-block-toggle disclosure-button" type="button" contentEditable={false} aria-label={label} title={label} aria-expanded={open} onPointerDown={event=>{event.preventDefault();event.stopPropagation();}} onClick={event=>{event.preventDefault();event.stopPropagation();void toggleBlock(block);}}><DisclosureIcon expanded={open}/></button>;};
  const toggleImage=async(name:string,fold:boolean)=>{try{await prepare?.();setFoldedImages(old=>{const next=new Set(old);if(fold)next.add(name);else next.delete(name);return next;});setSelectedName(null);}catch(error){setError(String(error));}};
  const free=geometry.flatMap((rect,index)=>rect.layout==='float'?[{...rect,index}]:[]),wrap=free.length>0;
@@ -483,7 +484,12 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
   if(next===null)for(const [index,frame] of [...frames.current].reverse()){if(geometry[index]?.layout!=='underlay')continue;const rect=frame.getBoundingClientRect();if(event.clientX>=rect.left && event.clientX<=rect.right && event.clientY>=rect.top && event.clientY<=rect.bottom){next=index;break;}}
   setHovered(current=>next===null?null:current?.index===next?current:{index:next,x:event.clientX,y:event.clientY,name:names[next]!});
  };
- return <><div ref={host} className={`kkb-markdown ${references.length?'markdown-with-images':'markdown'} rich-image-body ${wrap?'has-free-images':''}`} title={hovered?'':undefined} style={{minHeight:Math.max(extent,objectBoundary.height) || undefined,}} onPointerEnter={hover} onPointerMove={hover} onPointerLeave={()=>setHovered(null)}>
+ return <><div ref={host} className={`kkb-markdown ${references.length?'markdown-with-images':'markdown'} rich-image-body ${wrap?'has-free-images':''}`} title={hovered?'':undefined} style={{minHeight:Math.max(extent,objectBoundary.height) || undefined,}} onPointerEnter={hover} onPointerMove={hover} onPointerLeave={()=>setHovered(null)} onClick={event=>{
+  if(!foldBlocks||!(event.target instanceof Element)||event.target.closest('button,a,.image-placement,.editable-table'))return;
+  const element=event.target.closest<HTMLElement>('[data-block-key]');if(!element||element.dataset.collapsed!=='true')return;
+  const block=blocks.find((item):item is Paragraph=>item.kind==='paragraph'&&blockKey(item)===element.dataset.blockKey);
+  if(block)void setBlock(block,false);
+ }}>
   <div ref={fallbackDock} className="table-floating-dock" data-floating-object-tools="true"/>
   {references.length>0 && <div data-body-object-boundary="true" aria-hidden="true" style={{position:'absolute',left:0,top:0,width:objectBoundary.width,height:objectBoundary.height,pointerEvents:'none'}}/>}
   <div className="rich-image-flow">{rendered}</div>

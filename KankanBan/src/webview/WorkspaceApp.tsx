@@ -1,4 +1,5 @@
 import {LOCAL_EDITOR_HISTORY,HISTORY_FEEDBACK,editorHistoryFeedback,type LocalHistoryFeedback} from './history-feedback.ts';
+import {CardBlockFolding} from './MarkdownBlockFolds.tsx';
 import {savedSnapDistance,MIN_SNAP_DISTANCE,MAX_SNAP_DISTANCE} from '../core/window-snap.ts';
 import {UndoActions,HistoryNotification,type InkUndoResult} from './UndoControl.tsx';
 import {ChildTitle} from './ChildTitle.tsx';
@@ -81,7 +82,18 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
   const storedFocus=cardId?c.view.windows[windowId!]?.focusId ?? cardId:'manager';
   const allowedFocus=navigationTarget(c.session.state,storedFocus,storedFocus);
   const [location, setLocation] = useState(allowedFocus);
-  useEffect(()=>{if(cardId)setLocation(allowedFocus);},[cardId,storedFocus,allowedFocus]);
+  const navigation=useRef({version:0,pending:false});
+  useLayoutEffect(()=>{
+    if(!cardId)return;
+    // Earlier writer acknowledgements must not replace a newer local destination.
+    // Deletion/reparenting may still invalidate that destination while saving.
+    if(navigation.current.pending){
+      const current=c.session.state.cards.get(location),anchor=navigationTarget(c.session.state,cardId,cardId);
+      if(current&&!current.deleted&&isInSubtree(c.session.state,anchor,location))return;
+    }
+    setLocation(allowedFocus);
+  },[cardId,storedFocus,allowedFocus]);
+  useEffect(()=>()=>{++navigation.current.version;},[]);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; field: 'title' | 'content'; title: string; content: string; originalTitle: string; originalContent: string } | null>(null);
   const editingRef=useRef(editing);editingRef.current=editing;
@@ -215,14 +227,29 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
   const activateCard = (id:string):void => { if(cardId)navigate(id); else openCard(id); };
   const navigate = (id: string): void => {
     id=navigationTarget(state,location,id);
-    void prepareEditors().then(() => {
+    if(id===location&&panel==='cards'&&!navigation.current.pending)return;
+    const version=++navigation.current.version;navigation.current.pending=true;
+    void prepareEditors().then(async() => {
+      if(version!==navigation.current.version)return;
+      const latest=c.session.state;id=navigationTarget(latest,location,id);
       // A standalone column window cannot adopt its ancestor as its anchor.
       // Reuse/open that board's desktop view instead of having focus reconciled back.
-      if(cardId && !isInSubtree(state,cardId,id)){openCard(id);return;}
+      if(cardId && !isInSubtree(latest,cardId,id)){navigation.current.pending=false;openCard(id);return;}
       editingRef.current=null;setEditing(null);
       setLocation(id); setPanel('cards'); setSelected(null); setMenu(null);
-      if (cardId) fire({ kind: 'view', id: windowId!, focus: id });
-    }).catch(e => setError(String(e)));
+      if(cardId){
+        const action:Request={kind:'view',id:windowId!,focus:id};
+        // Handle failures here so an obsolete request cannot replace a newer error/status.
+        await (request?request(action):c.execute(action));
+      }
+      if(version!==navigation.current.version)return;
+      navigation.current.pending=false;
+      if(cardId){const focus=c.view.windows[windowId!]?.focusId??cardId;setLocation(navigationTarget(c.session.state,focus,focus));}
+    }).catch(e=>{
+      if(version!==navigation.current.version)return;
+      navigation.current.pending=false;setError(String(e));
+      if(cardId){const focus=c.view.windows[windowId!]?.focusId??cardId;setLocation(navigationTarget(c.session.state,focus,focus));}
+    });
   };
   const openEditor=(target:EditorTarget):void=>{
     const card=c.session.state.cards.get(target.id);if(!card || card.deleted)return;
@@ -301,7 +328,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
     if(!themeRuntime)document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('kkb-theme', theme); } catch { /* optional local preference */ }
   }, [theme]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (cardId && (!alive || (location !== cardId && !isInSubtree(state, cardId, location)))) setLocation(cardId);
   }, [c.getRevision(), cardId, location]);
   useEffect(() => {
@@ -386,7 +413,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
   const cardMenuButton=!isBuiltin(location) && <><button className="card-layout-button" disabled={!editable || modeBusy} title={uiText("webview/WorkspaceApp.text090")} aria-label={uiText("webview/WorkspaceApp.text090")} aria-haspopup="menu" aria-expanded={menu?.id===location} onClick={event=>{const bounds=event.currentTarget.getBoundingClientRect();setMenu({id:location,x:Math.min(bounds.left,window.innerWidth-230),y:Math.max(8,Math.min(bounds.bottom+4,window.innerHeight-160))});}}><Icon name="layoutCards"/></button><button className="card-delete-button" disabled={!editable || modeBusy} title={uiText("webview/WorkspaceApp.deleteSubtree")} aria-label={uiText("webview/WorkspaceApp.text091")} onClick={()=>{setMenu(null);setDeleting(location);}}><Icon name="trash"/></button></>;
 
   const fixedCanvasDrag=useFixedCanvasDrag(!cardId && panel==='cards' && canvasView && !!startDrag,dragBindings,(e,mode)=>startDrag?.(location,e,mode));
-  return <UndoActions.Provider value={{undoInk:id=>runHistory('undo',id),redoInk:id=>runHistory('redo',id)}}><MarkdownEditorPreferences.Provider value={editorOptions}><EditMode.Provider value={{editable,busy:modeBusy,toggle:toggleEditMode}}><ImageWorkspace.Provider value={c.session.root}><div {...(!cardId?editPress:{})} onPointerDownCapture={event=>{if((event.target as Element).closest('.child-region,.note-children,.card-collection,.kanban-columns,[data-card-id],.floating-add-card'))historyContext.current='tree';else if(alive)historyContext.current='card';if(!cardId)editPress.onPointerDownCapture(event);if(!canvasView&&event.button===2)dragManager(event);}} onPointerMoveCapture={event=>{if(!canvasView&&event.buttons&2)dragManager(event);}} data-browse={!editable} data-manager-collapsed={!cardId?managerCollapsed:undefined} onPointerDown={event=>{if(event.button===0)dragManager(event);}} style={{...layoutVariables,'--card-radius':`${cardRadius}px`} as React.CSSProperties} className={`workspace-app ${cardId ? 'floating-app' : 'manager-shell'} ${boardView ? 'board-workspace' : ''} ${canvasView ? 'canvas-workspace' : ''}`}>
+  return <UndoActions.Provider value={{undoInk:id=>runHistory('undo',id),redoInk:id=>runHistory('redo',id)}}><MarkdownEditorPreferences.Provider value={editorOptions}><EditMode.Provider value={{editable,busy:modeBusy,toggle:toggleEditMode}}><ImageWorkspace.Provider value={c.session.root}><CardBlockFolding.Provider value={{cards:c.view.cardBlockFolds??{},contentOf:id=>c.session.state.cards.get(id)?.content??'',save:(id,key,collapsed)=>send({kind:'view',id,blockFold:{key,collapsed}})}}><div {...(!cardId?editPress:{})} onPointerDownCapture={event=>{if((event.target as Element).closest('.child-region,.note-children,.card-collection,.kanban-columns,[data-card-id],.floating-add-card'))historyContext.current='tree';else if(alive)historyContext.current='card';if(!cardId)editPress.onPointerDownCapture(event);if(!canvasView&&event.button===2)dragManager(event);}} onPointerMoveCapture={event=>{if(!canvasView&&event.buttons&2)dragManager(event);}} data-browse={!editable} data-manager-collapsed={!cardId?managerCollapsed:undefined} onPointerDown={event=>{if(event.button===0)dragManager(event);}} style={{...layoutVariables,'--card-radius':`${cardRadius}px`} as React.CSSProperties} className={`workspace-app ${cardId ? 'floating-app' : 'manager-shell'} ${boardView ? 'board-workspace' : ''} ${canvasView ? 'canvas-workspace' : ''}`}>
     <main ref={managerMain} style={!cardId&&managerCollapsed&&managerExpandedHeight.current?{'--manager-expanded-height':`${managerExpandedHeight.current}px`} as React.CSSProperties:undefined} data-scroll-owner={`${panel}:${location}`} {...fixedCanvasDrag} data-drop-parent={editable && !cardId && alive ? alive.id : undefined} className={`workspace-main proto-manager ${!cardId && alive ? "card-detail" : ""} ${alive?.isPrefab ? "prefab" : alive?.prefabRef ? "instance" : ""}`}>
       {!cardId && <div className="manager-navigation"><strong>{uiText("webview/WorkspaceApp.text006")}</strong><div className="manager-window-controls toolbar-capsule" onPointerDown={event=>{if(event.button===0){event.preventDefault();event.stopPropagation();}}}>
         <button className="manager-collapse disclosure-button" aria-expanded={!managerCollapsed} disabled={managerControlBusy} aria-pressed={managerCollapsed} aria-label={uiText(managerCollapsed?'windowControls.expand':'windowControls.collapse')} title={uiText(managerCollapsed?'windowControls.expand':'windowControls.collapse')} onClick={()=>void managerWindowAction('collapse')}><DisclosureIcon expanded={!managerCollapsed}/></button>
@@ -420,7 +447,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
       <div className="dialog-actions"><span className="muted">{uiText("webview/WorkspaceApp.text104")}</span><button type="button" disabled={savingEditor} onClick={()=>setEditing(null)}>{uiText("webview/WorkspaceApp.text105")}</button><button className="primary-button" disabled={savingEditor} type="submit">{savingEditor?uiText("webview/WorkspaceApp.text086"):uiText("webview/WorkspaceApp.text100")}</button></div></form></div>}
     {deleting && <div className="modal-backdrop"><div className="edit-dialog" role="alertdialog"><h2>{uiText("webview/WorkspaceApp.deleteHeading",{arg0:titleOf(deleting)})}</h2><p>{uiText("webview/WorkspaceApp.deleteSummary",{arg0:subtreeSize(c.session,deleting)})}</p><div className="dialog-actions"><button className="secondary-button" onClick={() => setDeleting(null)}>{uiText("webview/WorkspaceApp.text096")}</button><button className="danger-button" onClick={() => { fire({ kind: 'delete', id: deleting }); setDeleting(null); }}>{uiText("webview/WorkspaceApp.deleteConfirm",{arg0:subtreeSize(c.session,deleting)})}</button></div></div></div>}
     {imageOver && <div className="image-drop-hint">{uiText('images.drop')}</div>}
-  </div></ImageWorkspace.Provider></EditMode.Provider></MarkdownEditorPreferences.Provider></UndoActions.Provider>;
+  </div></CardBlockFolding.Provider></ImageWorkspace.Provider></EditMode.Provider></MarkdownEditorPreferences.Provider></UndoActions.Provider>;
 }
 
 function Empty({ text, action }: { text: string; action: () => void }) { return <div className="empty-state"><span><Icon name="file" size={35}/></span><h3>{text}</h3><button className="secondary-button" onClick={action}><Icon name="add"/>{uiText("webview/WorkspaceApp.text111")}</button></div>; }

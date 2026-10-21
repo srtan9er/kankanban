@@ -1,4 +1,5 @@
 import {ScopedHistory,type HistoryDirection,type HistoryNotice} from '../core/scoped-history.ts';
+import {validBlockKey,rebaseBlockFolds} from '../core/block-folds.ts';
 import {validCanvasView,type CanvasView} from '../core/canvas-view.ts';
 import {validSnapDistance} from '../core/window-snap.ts';
 import {undoPreview,type UndoPreview} from '../core/undo-preview.ts';
@@ -32,7 +33,7 @@ import type { AsyncFsOps } from '../platform/async-fs-ops.ts';
 
 export type Request = {kind:'history';direction:HistoryDirection;scope:string|null;expectedEventId?:string} | {kind:'canvas-view';windowId:string;cardId:string;view:CanvasView} | {kind:'window-snap-distance';distance:number} | {kind:'theme';theme:string} | {kind:"extension-control";id:string;method:"install"|"enable"|"disable"|"uninstall"|"configure";config?:Record<string,unknown>} | {kind:"extension-invoke";id:string;method:string;args:Record<string,unknown>} | {kind:"extension-job";jobId:number} | {kind:"extension-result";id:string;method:string;jobId:number;actor:Actor;result:unknown} | Action | {kind:'images-import';id:string;inputs:ImageImportInput[];offset?:number;beforeContent?:string} | {kind:'share-export';id:string} | {kind:'share-import';parent:string|null} | {kind:'window-state';windowLabel:string;changes:Record<string,unknown>} | {kind:'workspace';path:string|null} | {kind:'mcp';tool:string;args:Record<string,unknown>;context?:McpContext|undefined} | {kind:'signature';name:string} | {kind:'tutorial'} | {kind:'skin';skin:SkinId} | {kind:'interaction';canvasDragBindings:CanvasDragBindings} | { kind: 'appearance'; cardRadius: number } | { kind: 'window'; id: string; open: boolean } | { kind: 'close-all' } | { kind: 'float'; id: string }
   | {kind:'markdown-editor-options';options:Partial<MarkdownEditorOptions>}
-  | { kind: 'view'; id: string; cardId?:string; layout?:import('../core/types.ts').Layout; focus?: string; contentHeight?: number; childArea?: { width: number; height: number } };
+  | { kind: 'view'; id: string; blockFold?:{key:string;collapsed:boolean}; cardId?:string; layout?:import('../core/types.ts').Layout; focus?: string; contentHeight?: number; childArea?: { width: number; height: number } };
 export type Snapshot = { cards: [string, Session['state']['cards'] extends Map<string, infer V> ? V : never][];
   children: [string, Session['state']['children'] extends Map<string, infer V> ? V : never][];
   seq: number; view: ViewState; undoCount: number; revision: number; undo?:UndoPreview|null; lastUndo?:UndoPreview|null;historyScopes?:Record<string,{undo:UndoPreview|null;redo:UndoPreview|null}>;historyNotice?:HistoryNotice|null };
@@ -244,6 +245,11 @@ export class WorkspaceController {
       } else if (request.kind === 'close-all') {
         this.view = { ...this.view, openWindows: [] };
       } else if (request.kind === 'view') {
+        if(request.blockFold){
+          const card=this.session.state.cards.get(request.id);
+          if(!card||card.deleted||!validBlockKey(request.blockFold.key)||typeof request.blockFold.collapsed!=='boolean')throw new Error(uiText('markdown.invalidFold'));
+          this.view={...this.view,cardBlockFolds:{...this.view.cardBlockFolds,[request.id]:{...this.view.cardBlockFolds?.[request.id],[request.blockFold.key]:request.blockFold.collapsed}}};
+        }else{
         if (request.childArea && (!Number.isFinite(request.childArea.width) || !Number.isFinite(request.childArea.height) || request.childArea.width < 0 || request.childArea.height < 0)) throw new Error(uiText("webview/controller.text005"));
         const old = this.view.windows[request.id] ?? { focusId: windowAnchor(request.id), bounds: null,
           regions: { breadcrumb: 32, content: 200, children: 240 }, collapsed: { breadcrumb: false, content: false, children: false } };
@@ -264,6 +270,7 @@ export class WorkspaceController {
           focusId: focus,
           ...(area ? { childArea: area } : {}),
           regions: { ...old.regions, content: request.contentHeight ?? old.regions.content } } } };
+        }
       } else if (request.kind === 'window') {
         this.view = request.open ? openWindow(this.view, request.id) : closeWindow(this.view, request.id);
         if(request.open)this.view={...this.view,windows:{...this.view.windows,[request.id]:{...windowViewFor(this.view,request.id),focusId:windowAnchor(request.id)}}};
@@ -291,6 +298,11 @@ export class WorkspaceController {
           }
         }
         this.view = {...this.view,windows};
+      }
+      const rewound=this.session.events.length<eventCount;
+      const foldEvents=rewound?previousEvents.slice(this.session.events.length).reverse():this.session.events.slice(eventCount);
+      for(const event of foldEvents)if(event.type==='field_set'&&event.path==='/content'&&typeof event.from==='string'&&typeof event.to==='string'){
+        const folds=this.view.cardBlockFolds?.[event.cardId];if(folds)this.view={...this.view,cardBlockFolds:{...this.view.cardBlockFolds,[event.cardId]:rebaseBlockFolds(folds,rewound?event.to:event.from,rewound?event.from:event.to)}};
       }
       this.normalizeWindowFocus();
       const roots = new Set(windowCards(this.session.state));

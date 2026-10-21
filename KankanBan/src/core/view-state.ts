@@ -1,4 +1,5 @@
 import {validCanvasView,type CanvasView} from './canvas-view.ts';
+import {readCardBlockFolds,type CardBlockFolds} from './block-folds.ts';
 import {savedSnapDistance} from './window-snap.ts';
 import {isSkin,type SkinId} from './skins.ts';
 import {validThemeId} from './themes.ts';
@@ -51,6 +52,7 @@ export const DEFAULT_CARD_RADIUS = 10;
 export const MAX_CARD_RADIUS = 40;
 
 export type ViewState = {
+  cardBlockFolds?:CardBlockFolds;
   canvasViews?:Record<string,Record<string,CanvasView>>;
   windowSnapDistance?:number;
   markdownEditor?:MarkdownEditorOptions;
@@ -210,6 +212,7 @@ export function isWindowOpen(view: ViewState, windowId: CardId): boolean {
 
 /** 磁盘上的形状 —— 用宽松类型读，因为要容忍**旧版本**的文件。 */
 type StoredViewState = {
+  cardBlockFolds?:unknown;
   canvasViews?:unknown;
   windowSnapDistance?:unknown;
   markdownEditor?:unknown;
@@ -252,6 +255,7 @@ export function readViewState(root: string, ops: FsOps = defaultFsOps()): ViewSt
 
   return {
     version: 2,
+    ...(parsed.cardBlockFolds===undefined?{}:{cardBlockFolds:readCardBlockFolds(parsed.cardBlockFolds)}),
     ...(parsed.canvasViews===undefined?{}:{canvasViews:readCanvasViews(parsed.canvasViews)}),
     ...(parsed.windowSnapDistance===undefined?{}:{windowSnapDistance:savedSnapDistance(parsed.windowSnapDistance)}),
     ...(parsed.markdownEditor===undefined?{}:{markdownEditor:markdownEditorOptions(parsed.markdownEditor)}),

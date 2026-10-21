@@ -31,6 +31,7 @@
     "createHint": "新建 2×2 表格（Ctrl+T）"
   },
   "markdown": {
+    "invalidFold": "无法保存此引用框或代码框的展开状态。",
     "expandCode": "展开代码块",
     "collapseCode": "折叠代码块",
     "expandQuote": "展开引用",

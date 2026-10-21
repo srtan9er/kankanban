@@ -47,7 +47,8 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
       if(action?.kind==='mcp' && (switching || closing))throw new Error(uiText('native/mcpBridge.stopped'));
       const result = action === null ? {} : await c.execute(action,action.kind==='mcp'?async()=>{if(switching || closing)throw new Error(uiText('native/mcpBridge.stopped'));await beforeExecute?.();}:undefined,desktopTool);
       await emit(`${CHANNEL}:snapshot`, c.snapshot());
-      const errors = action?.kind==='history'&&action.scope!==null?[]:await windows.sync(wantedDesktopViews(c.session.state,c.view));
+      // Focus/region changes do not change the native window set or its chain.
+      const errors = action?.kind==='view'||action?.kind==='history'&&action.scope!==null?[]:await windows.sync(wantedDesktopViews(c.session.state,c.view));
       if (errors.length) errorHandler(errors.join('；'));
       if(action?.kind==='tutorial' && result.createdWindowId)await windows.open(result.createdWindowId);
       if(action?.kind==='float' && result.createdWindowId)await windows.open(result.createdWindowId);

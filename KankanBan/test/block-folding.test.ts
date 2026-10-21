@@ -2,9 +2,12 @@ import './dom-setup.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {act,createElement} from 'react';
+import {act,createElement,createRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {RichImageBody} from '../src/webview/RichImageBody.tsx';
+import {VisualBodyEditor,setVisualEditorSelection,getVisualEditorSelection} from '../src/webview/VisualBodyEditor.tsx';
+import {MarkdownEditorPreferences} from '../src/webview/MarkdownEditorPreferences.ts';
+import {markdownEditorOptions} from '../src/core/markdown-editor-options.ts';
 import type {MarkdownSyntaxReveal} from '../src/webview/markdown-syntax-reveal.ts';
 
 Object.assign(globalThis,{ResizeObserver:class{observe(){}disconnect(){}},OffscreenCanvas:class{getContext(){return {font:'',measureText:(text:string)=>({width:text.length*8})};}}});
@@ -23,8 +26,8 @@ for(const free of [false,true])for(const kind of ['code','quote'] as const)test(
 
 test('generic Markdown without a card id keeps full content and has no folding controls',()=>fixture('```\nFirst\nSecond\n```\n> Quote one\n> Quote two',async f=>{assert.ok(f.host.querySelector('pre')!.textContent!.includes('Second'));assert.ok(f.host.querySelector('blockquote')!.textContent!.includes('Quote two'));assert.equal(f.host.querySelector('.markdown-block-toggle'),null);},''));
 
-test('only active nonzero editing ranges expand a card block; a manual collapse is respected',()=>fixture('```\nfirst\nsecond\n```',async f=>{
- const reveal=(start:number):MarkdownSyntaxReveal=>({start,end:start,scope:'line',selection:true,markerStyle:'muted',revealCodeFences:true});await f.render(reveal(0));assert.equal(f.host.querySelector<HTMLElement>('[data-block-kind="code"]')!.dataset.collapsed,'true');await f.render(reveal(6));assert.equal(f.host.querySelector<HTMLElement>('[data-block-kind="code"]')!.dataset.collapsed,'false');await act(async()=>f.host.querySelector<HTMLButtonElement>('.markdown-block-toggle')!.click());assert.equal(f.host.querySelector<HTMLElement>('[data-block-kind="code"]')!.dataset.collapsed,'true');await f.render();await f.render(reveal(6));assert.equal(f.host.querySelector<HTMLElement>('[data-block-kind="code"]')!.dataset.collapsed,'false');
+test('active editing can reveal an untouched block, but explicit collapse survives mode changes until clicked',()=>fixture('```\nfirst\nsecond\n```',async f=>{
+ const reveal=(start:number):MarkdownSyntaxReveal=>({start,end:start,scope:'line',selection:true,markerStyle:'muted',revealCodeFences:true});await f.render(reveal(0));assert.equal(f.host.querySelector<HTMLElement>('[data-block-kind="code"]')!.dataset.collapsed,'true');await f.render(reveal(6));assert.equal(f.host.querySelector<HTMLElement>('[data-block-kind="code"]')!.dataset.collapsed,'false');await act(async()=>f.host.querySelector<HTMLButtonElement>('.markdown-block-toggle')!.click());assert.equal(f.host.querySelector<HTMLElement>('[data-block-kind="code"]')!.dataset.collapsed,'true');await f.render();await f.render(reveal(6));assert.equal(f.host.querySelector<HTMLElement>('[data-block-kind="code"]')!.dataset.collapsed,'true');await act(async()=>f.host.querySelector<HTMLElement>('[data-block-kind="code"] .rich-image-text')!.click());assert.equal(f.host.querySelector<HTMLElement>('[data-block-kind="code"]')!.dataset.collapsed,'false');
 }));
 
 test('pictures start expanded, collapse to their image token and restore without Markdown edits',()=>fixture(image,async f=>{
@@ -34,3 +37,29 @@ test('pictures start expanded, collapse to their image token and restore without
 test('a collapsed code preview retains the first line indentation and literal tab',()=>fixture('```\n  \tconst x = 1\nsecret\n```',async f=>{
  assert.equal(f.host.querySelector('[data-block-kind="code"]')!.textContent,'  \tconst x = 1');
 }));
+
+for(const kind of ['quote','code'] as const)test(`clicking ${kind} content directly expands it without saving body content`,()=>fixture(kind==='quote'?'> First\n> Later':'```\nFirst\nLater\n```',async f=>{
+ const block=f.host.querySelector<HTMLElement>(`[data-block-kind="${kind}"]`)!;
+ assert.equal(block.dataset.collapsed,'true');await act(async()=>block.querySelector<HTMLElement>('.rich-image-text')!.click());
+ assert.equal(f.host.querySelector<HTMLElement>(`[data-block-kind="${kind}"]`)!.dataset.collapsed,'false');
+ assert.match(f.host.querySelector(`[data-block-kind="${kind}"]`)!.textContent??'',/Later/);
+ assert.equal(f.writes.length,0);
+}));
+
+for(const scope of ['line','block','all','none'] as const)for(const composition of [false,true])test(`${scope}: editing a later quote line ${composition?'with IME':'by typing'} keeps the quote expanded and the caret in that line`,async()=>{
+ const host=document.createElement('div'),root=createRoot(host),ref=createRef<HTMLDivElement>();document.body.append(host);let value='> First\n> Second\n> Third';
+ const render=()=>root.render(createElement(MarkdownEditorPreferences.Provider,{value:markdownEditorOptions({revealScope:scope})},createElement(VisualBodyEditor,{ref,id:'quote-card',value,onChange:next=>{value=next;render();}})));
+ try{
+  await act(async()=>render());await act(async()=>host.querySelector<HTMLButtonElement>('.markdown-block-toggle')!.click());
+  await act(async()=>setVisualEditorSelection(ref.current!,value.length));
+  assert.equal(host.querySelector<HTMLElement>('[data-block-kind="quote"]')!.dataset.collapsed,'false');
+  await act(async()=>{
+   if(composition){ref.current!.dispatchEvent(new window.CompositionEvent('compositionstart',{bubbles:true}));ref.current!.dispatchEvent(new window.CompositionEvent('compositionend',{bubbles:true,data:'字'}));}
+   else ref.current!.dispatchEvent(new window.InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertText',data:'字'}));
+  });
+  assert.equal(value,'> First\n> Second\n> Third字');
+  assert.equal(host.querySelector<HTMLElement>('[data-block-kind="quote"]')!.dataset.collapsed,'false');
+  assert.match(host.querySelector('[data-block-kind="quote"]')!.textContent??'',/Third字/);
+  assert.equal(getVisualEditorSelection(ref.current!).offset,value.length);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
