@@ -33,6 +33,7 @@ test('manager right press saves the current title and closes its editor',async()
  const f=await fixture('Initial');try{
   await act(async()=>f.host.querySelector('.editable-title')!.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   const title=f.host.querySelector<HTMLInputElement>('.modal-backdrop input')!;assert.ok(title);
+  const object=document.createElement('div');object.className='image-placement';object.dataset.selected='true';f.host.querySelector('.ordinary-content')!.append(object);
   await act(async()=>{Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')!.set!.call(title,'Right click title');title.dispatchEvent(new Event('input',{bubbles:true}));});
   const right=new MouseEvent('pointerdown',{button:2,buttons:2,bubbles:true,cancelable:true});await act(async()=>title.dispatchEvent(right));
   assert.equal(right.defaultPrevented,true);assert.equal(f.session.state.cards.get(f.id)!.title,'Right click title');assert.ok(!f.host.querySelector('.modal-backdrop'));

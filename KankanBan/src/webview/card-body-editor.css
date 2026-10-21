@@ -6,6 +6,9 @@
 .card-body-editor .image-placement [contenteditable="true"] { user-select:text; -webkit-user-select:text; }
 /* A translucent palette cue works on both light and dark card surfaces. */
 .card-body-editor[data-body-editing="true"] { background-color:color-mix(in srgb,var(--palette-accent) 5%,transparent); }
+/* Hide decoration only: the empty paragraph and its native caret host stay put. */
+.card-body-editor[data-body-editing="true"] .body-placeholder-hint { visibility:hidden; }
+.card-body-editor[data-body-editing="true"] .markdown-editor[data-empty="true"]::before { content:none; }
 .card-body-editor .markdown-editor.content { height:auto; min-height:100%; overflow:visible; box-sizing:border-box; }
 .card-body-editor .visual-body-editor { white-space:normal; }
 /* Visual editing is a coordinate surface, rather than the legacy source box. */

@@ -39,6 +39,16 @@ test('right press exits pencil input and reaches the same window gesture from it
  }finally{await f.close();}
 });
 
+test('right press exits title editing even when the body still has a selected object',async()=>{
+ const f=await fixture();try{
+  await act(async()=>f.host.querySelector<HTMLInputElement>('.title')!.click());
+  const title=f.host.querySelector<HTMLInputElement>('.title')!;assert.equal(title.readOnly,false);
+  const object=document.createElement('div');object.className='image-placement';object.dataset.selected='true';f.host.querySelector('.body')!.append(object);
+  await act(async()=>pointer(title,'pointerdown'));
+  assert.equal(title.readOnly,true);assert.deepEqual(f.drags,[{button:2,mode:'window-desktop'}]);
+ }finally{await f.close();}
+});
+
 test('adding the right button during a held left press can start the window gesture exactly once',async()=>{
  const f=await fixture();try{
   const surface=f.host.querySelector('.doodle-layer')!;await act(async()=>document.querySelectorAll<HTMLButtonElement>('.ink-pill button[aria-pressed]')[0]!.click());

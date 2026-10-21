@@ -16,6 +16,7 @@ export const glyphs={
  arrowLeft:glyph(<path d="M19 12H5m6-6-6 6 6 6"/>),
  check:glyph(<path d="m5 12 4 4L19 6"/>),
  add:glyph(<path d="M12 5v14M5 12h14"/>),
+ layoutCards:glyph(<><rect x="3" y="3" width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>),
  trash:glyph(<path d="M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7"/>),
  close:glyph(<path d="m6 6 8 8m0-8-8 8"/>,'0 0 20 20'),
  minimize:glyph(<path d="M5 10h10"/>,'0 0 20 20'),

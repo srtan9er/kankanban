@@ -548,7 +548,7 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 .body-images .card-image > img { height:auto; max-height:75vh; }
 .image-error { color:var(--palette-danger); font-size:11px; overflow-wrap:anywhere; }
 .image-drop-hint { position:absolute; inset:4px; display:grid; place-items:center; z-index:100; pointer-events:none; border:2px dashed var(--palette-accent); background:color-mix(in srgb,var(--palette-accent-tint-90) 70%,transparent); color:var(--palette-accent); }
-#root .card-menu-button, #root .share-card-button { display:grid; place-items:center; flex:none; width:22px; height:22px; padding:0; margin-left:4px; font-size:14px; }
+#root .card-layout-button, #root .card-delete-button, #root .share-card-button { display:grid; place-items:center; flex:none; width:22px; height:22px; padding:0; margin-left:4px; font-size:14px; }
 
 #root .proto-note .card-body-editor[data-body-editing="true"] .markdown-editor.content { cursor:text; user-select:text; }
 #root .edit-dialog .markdown-editor { width:100%; height:min(50vh,420px); padding:12px; border:1px solid var(--line); border-radius:6px; color:var(--text); background:var(--surface); font:13px/1.8 var(--md-mono-family,var(--kkb-mono-family)); }

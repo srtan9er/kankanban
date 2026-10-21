@@ -25,7 +25,7 @@ import {Icon, DisclosureIcon, type IconName} from './icons/Icon.tsx';
 | --- | --- |
 | 展开与折叠 | `chevronUp`、`chevronDown`；业务代码用 `DisclosureIcon` |
 | 通用操作 | `add`、`trash`、`close`、`minimize`、`refresh`、`more`、`check`、`arrowLeft`、`chevronRight` |
-| 窗口与入口 | `pin`、`pinOff`、`share`、`import`、`eye`、`search` |
+| 窗口与入口 | `pin`、`pinOff`、`share`、`import`、`eye`、`search`、`layoutCards` |
 | 正文与绘图 | `source`、`text`、`image`、`table`、`pencil`、`eraser` |
 | 图片／表格排版 | `layoutInline`、`layoutFloat`、`layoutOverlay`、`layoutUnderlay`、`layerUp`、`layerDown` |
 | 表格结构 | `mergeCells`、`splitCells`、`addRow`、`addColumn` |

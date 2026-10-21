@@ -70,7 +70,7 @@ export function PrototypeNote({ card, viewId=card.id, send, close, children, bre
     const outside = (event: MouseEvent): void => {
       if(event.button===2){
         const note=titleInput.current?.closest('.proto-note');
-        if(note?.querySelector('.image-placement[data-selected=true],.doodle-layer[data-active=true],[data-doodle-active=true]'))return;
+        if(editingField==='content' && note?.querySelector('.image-placement[data-selected=true],.doodle-layer[data-active=true],[data-doodle-active=true]'))return;
         event.preventDefault();pendingField.current=null;finishEdit();return;
       }
       if(event.button!==0)return;

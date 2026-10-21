@@ -37,6 +37,7 @@
 #root .proto-note .window-control-group .pin[aria-pressed=true] { color:var(--palette-accent); }
 #root .proto-note .window-control-group .close:hover { color:var(--palette-danger); background:var(--palette-danger-tint-90); }
 #root .card-action-tools > button { width:24px; padding:0; }
+#root .card-action-tools > .card-delete-button:hover:not(:disabled) { color:var(--palette-danger); background:var(--palette-danger-tint-90); }
 #root .manager-window-controls.toolbar-capsule > button { width:24px; padding:0; }
 #root .manager-tabs.toolbar-capsule > button { padding:0 10px; height:26px; }
 #root .prefab-sync-controls.toolbar-capsule { margin-left:auto; }

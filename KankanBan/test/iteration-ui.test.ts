@@ -90,10 +90,22 @@ test('ordinary cards offer horizontal and vertical modes, a resizable child regi
     assert.ok(f.host.querySelector('.child-region-resizer'), 'child area needs a resize control');
     assert.ok(f.host.querySelector('.floating-add-card'), 'new card button floats at the lower right');
     assert.ok(!f.host.querySelector('.note-tree-drag'), 'moving is unified, no separate tree-drag button');
-    await f.click(f.host.querySelector('.note-breadcrumb .card-menu-button')!);
+    await f.click(f.host.querySelector('.note-breadcrumb .card-layout-button')!);
     const labels=[...f.host.querySelectorAll('.layout-choices button')].map(e=>e.textContent);
     assert.ok(labels.includes('横列')); assert.ok(labels.includes('竖列')); assert.ok(!labels.includes('标签页'));
   } finally { f.dispose(); }
+});
+
+test('card toolbar exposes layout and delete directly, with no more menu or extra layout submenu',async()=>{
+ const f=await fixture('floating');try{
+  const tools=f.host.querySelector('.note-breadcrumb .card-action-tools')!;
+  assert.ok(!tools.querySelector('[data-icon="more"]'),'more menu is replaced by direct actions');
+  const layout=tools.querySelector<HTMLButtonElement>('.card-layout-button'),remove=tools.querySelector<HTMLButtonElement>('.card-delete-button');assert.ok(layout);assert.ok(remove);
+  assert.equal(remove.querySelector('svg')?.getAttribute('data-icon'),'trash');
+  await f.click(layout);assert.ok(f.host.querySelector('.layout-choices'));assert.equal(f.host.querySelector('.action-menu details'),null);assert.equal(f.host.querySelector('.action-menu .danger'),null);
+  await f.click([...f.host.querySelectorAll('.layout-choices button')].find(button=>button.textContent==='竖列')!);assert.equal(f.s.state.cards.get(f.task)?.layout,'ordered');
+  await f.click(remove);assert.ok(f.host.querySelector('[role="alertdialog"]'));assert.equal(f.s.state.cards.get(f.task)?.deleted,false,'opening confirmation must not delete');
+ }finally{f.dispose();}
 });
 
 import { childArea, horizontalChildArea, CHILD_BAR_MIN_HEIGHT, CHILD_CARD_MIN_HEIGHT } from '../src/webview/CardRegions.tsx';
@@ -154,7 +166,7 @@ test('horizontal fills width and vertical fills height despite saved cross-axis 
   try {
     await act(async()=>{await f.c.execute({kind:'view',id:f.task,childArea:{width:120,height:130}});});
     assert.equal((f.host.querySelector('.child-region') as HTMLElement).style.width,'100%');
-    await f.click(f.host.querySelector('.note-breadcrumb .card-menu-button')!);
+    await f.click(f.host.querySelector('.note-breadcrumb .card-layout-button')!);
     await f.click([...f.host.querySelectorAll('.layout-choices button')].find(e=>e.textContent==='竖列')!);
     assert.equal((f.host.querySelector('.child-region') as HTMLElement).style.height,'100%');
     const host=f.host.querySelector('.card-regions') as HTMLElement;
@@ -187,7 +199,7 @@ test('clicking body preview opens a focused editor and saves content', async()=>
 test('waterfall uses one floating add action outside the child collection', async()=>{
  const f=await fixture('floating');
  try {
-  await f.click(f.host.querySelector('.note-breadcrumb .card-menu-button')!);
+  await f.click(f.host.querySelector('.note-breadcrumb .card-layout-button')!);
   await f.click([...f.host.querySelectorAll('.layout-choices button')].find(e=>e.textContent===uiText('webview/WorkspaceApp.text003'))!);
   assert.equal(f.host.querySelector('.new-card-tile'),null);
   assert.equal(f.host.querySelectorAll('.floating-add-card').length,1);
@@ -354,7 +366,7 @@ test('manager backdrop finishes editing without changing the inactive field',asy
 test('canvas hides body and keeps a floating creation action',async()=>{
  const f=await fixture('floating');
  try {
-  await f.click(f.host.querySelector('.note-breadcrumb .card-menu-button')!);
+  await f.click(f.host.querySelector('.note-breadcrumb .card-layout-button')!);
   await f.click([...f.host.querySelectorAll('.layout-choices button')].find(e=>e.textContent==='画布')!);
   assert.ok(!f.host.querySelector('.proto-note .body'));
   assert.ok(f.host.querySelector('.canvas-viewport'));
@@ -367,7 +379,7 @@ test('configured middle and right drags pan the canvas, preserve tree entries an
  const dragged:(string|undefined)[]=[]; const f=await fixture('floating',(_id,_event,mode)=>dragged.push(mode));
  try {
   await act(async()=>f.c.execute({kind:'interaction',canvasDragBindings:{left:'window-desktop',right:'pan',combined:'pan'}}));
-  await f.click(f.host.querySelector('.note-breadcrumb .card-menu-button')!);
+  await f.click(f.host.querySelector('.note-breadcrumb .card-layout-button')!);
   await f.click([...f.host.querySelectorAll('.layout-choices button')].find(e=>e.textContent==='画布')!);
   await act(async()=>{await f.c.execute({kind:'create',parent:f.task,title:'Canvas child'});});
   const before=JSON.stringify(f.s.state.children.get(f.task));
