@@ -38,7 +38,7 @@ for(const free of [false,true])test(`${free?'free':'native'}: every empty or mix
 
 for(const free of [false,true])test(`${free?'free':'native'}: empty quoted rows retain the nonempty quote theme line and an empty source span`,async()=>{
  for(const theme of themes)await fixture('> First\n>\n> Last',free,theme,host=>{
-  const quotes=[...host.querySelectorAll<HTMLElement>('blockquote')];assert.equal(quotes.length,3);for(const quote of quotes){assert.equal(quote.style.lineHeight,`${theme.quote}px`);assert.ok(parseFloat(free?quote.style.height:quote.style.minHeight)>=theme.quote);}
-  const empty=quotes[1]!,mapped=empty.querySelector<HTMLElement>('[data-source-start="9"][data-source-end="9"]');assert.ok(mapped);assert.equal(mapped.textContent,'');assert.equal(empty.textContent,'');
+  const quotes=[...host.querySelectorAll<HTMLElement>('blockquote')];assert.equal(quotes.length,1);const quote=quotes[0]!;assert.equal(quote.style.lineHeight,`${theme.quote}px`);assert.ok(parseFloat(free?quote.style.height:quote.style.minHeight)>=theme.quote*3);const rows=[...quote.querySelectorAll<HTMLElement>('.rich-quote-line')];assert.equal(rows.length,3);
+  const empty=rows[1]!,mapped=empty.querySelector<HTMLElement>('[data-source-start="9"][data-source-end="9"]');assert.ok(mapped);assert.equal(mapped.textContent,'');assert.equal(empty.textContent,'');
  });
 });

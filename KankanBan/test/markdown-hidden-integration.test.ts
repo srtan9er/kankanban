@@ -28,13 +28,21 @@ test('hidden inline and block formatting can be removed from the rendered editor
 });
 test('hidden empty rules and code frames remain reachable, removable and undoable',async()=>{
  for(const [before,at,expected] of [
-  ['before\n---\nafter',10,'before\nafter'],['---',3,''],['___',3,''],['```js\ncode\n```',6,'code'],['```\n```',4,''],['```',3,''],['```\ncode\n```\nafter',13,'code\nafter'],['```\n**a****b**\n```',4,'**a****b**']
+  ['before\n---\nafter',10,'before\nafter'],['---',3,''],['___',3,''],['```js\ncode\n```',6,'code'],['```\n```',4,''],['```',3,''],['```\ncode\n```\nafter',4,'code\nafter'],['```\n**a****b**\n```',4,'**a****b**']
  ] as const)await fixture(before,async(editor,source,changes)=>{
   await act(async()=>setVisualEditorSelection(editor,at));assert.equal(editor.querySelector('[data-markdown-syntax]'),null);
   if(before.includes('```')){assert.ok(editor.querySelector('pre'),'a code frame is retained');assert.ok(!editor.querySelector('pre')!.textContent!.includes('```'));}
   await act(async()=>key(editor,'Backspace'));assert.equal(source(),expected,before);assert.equal(changes.length,1);assert.equal(getVisualEditorSelection(editor).inside,true);
   await act(async()=>key(editor,'z',{ctrlKey:true}));assert.equal(source(),before);
  });
+});
+test('Backspace outside a closed code frame preserves it while its own content boundary still removes hidden fences',async()=>{
+ for(const newline of ['\n','\r\n']){
+  const code=['```','code','```'].join(newline),before=code+newline+'after';await fixture(before,async(editor,source,changes)=>{
+   await act(async()=>setVisualEditorSelection(editor,code.length+newline.length));await act(async()=>key(editor,'Backspace'));assert.equal(source(),before,'the ordinary paragraph is not a code-unwrapping command');assert.equal(changes.length,0);
+   await act(async()=>setVisualEditorSelection(editor,3+newline.length));await act(async()=>key(editor,'Backspace'));assert.equal(source(),'code'+newline+'after','the code content start still unwraps only its hidden fences');assert.equal(changes.length,1);await act(async()=>key(editor,'z',{ctrlKey:true}));assert.equal(source(),before);
+  });
+ }
 });
 test('body characters still delete normally while shown source markers remain individually editable',async()=>{
  await fixture('**内容**',async(editor,source)=>{await act(async()=>setVisualEditorSelection(editor,3));await act(async()=>key(editor,'Backspace'));assert.equal(source(),'**容**');});

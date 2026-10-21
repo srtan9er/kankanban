@@ -1,0 +1,7 @@
+.note-body-tools { display:flex; align-items:center; flex:none; min-width:0; }
+.note-body-tools:empty { display:none; }
+.window-body-toolbar { display:flex; align-items:center; flex:none; min-width:0; }
+.proto-note .note-breadcrumb .window-body-toolbar .body-mode-toggle { display:grid; place-items:center; width:26px; height:26px; flex:none; padding:0; border:1px solid var(--line); border-radius:999px; background:var(--card-color,var(--palette-card)); color:var(--palette-handle); }
+.proto-note .note-breadcrumb .window-body-toolbar .body-mode-toggle[aria-pressed=true] { color:var(--palette-accent); border-color:var(--palette-accent); }
+#root .window-body-toolbar .ink-pill > button { width:26px; height:24px; padding:0; }
+.window-body-toolbar .body-mode-toggle > svg { width:16px; height:16px; }

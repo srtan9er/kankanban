@@ -13,7 +13,7 @@ export const formattedExcluded='.image-placement,.table-floating-dock,.image-edi
 type Unit={element:HTMLElement;offsets:number[];start:number;end:number;atomic:boolean};
 function excluded(element:Element,root:HTMLElement){const match=element.closest(formattedExcluded);return !!match && root.contains(match);}
 function units(root:HTMLElement):Unit[]{
- const text=[...root.querySelectorAll<HTMLElement>('[data-source-start]')].filter(element=>!excluded(element,root) && ![...element.querySelectorAll('[data-source-start]')].some(child=>!child.hasAttribute('data-editor-caret-anchor')&&!excluded(child,root))).flatMap(element=>{
+ const text=[...root.querySelectorAll<HTMLElement>('[data-source-start]')].filter(element=>!excluded(element,root) && ![...element.querySelectorAll('[data-source-start]')].some(child=>!excluded(child,root))).flatMap(element=>{
   const start=Number(element.dataset.sourceStart),end=Number(element.dataset.sourceEnd ?? start);if(!Number.isSafeInteger(start)||start<0||!Number.isSafeInteger(end))return [];
   let offsets:number[]|undefined;try{const parsed:unknown=JSON.parse(element.dataset.sourceMap ?? 'null');if(Array.isArray(parsed)&&parsed.length===(element.textContent?.length??0)+1&&parsed.every(value=>Number.isSafeInteger(value)&&value>=0))offsets=parsed;}catch{/* Plain fragments use consecutive source offsets. */}
   return [{element,start,end,offsets:offsets??Array.from({length:(element.textContent?.length??0)+1},(_,index)=>Math.min(end,start+index)),atomic:element.dataset.sourceAtomic==='true'}];
@@ -27,78 +27,37 @@ function textPoint(element:HTMLElement,index:number):FormattedPoint{
  return last?{node:last,offset:last.textContent?.length??0}:{node:element,offset:0};
 }
 function childBoundary(element:HTMLElement,after:boolean):FormattedPoint{const parent=element.parentNode;if(!parent)return {node:element,offset:0};return {node:parent,offset:[...parent.childNodes].indexOf(element)+(after?1:0)};}
-export function removeFormattedAnchors(root:HTMLElement):void{for(const anchor of root.querySelectorAll('[data-editor-caret-anchor]'))anchor.remove();}
-const cssNumber=(value:string,fallback=0)=>Number.isFinite(parseFloat(value))?parseFloat(value):fallback;
-/** An absolute line box provides a native caret without adding a flow element. */
-function emptyCaretAnchor(root:HTMLElement,source:string,target:number,all:Unit[],emptyUnit?:Unit):FormattedPoint{
- const body=root.querySelector<HTMLElement>('.rich-image-body')??root,bodyBox=body.getBoundingClientRect(),bodyStyle=getComputedStyle(body),rootBox=root.getBoundingClientRect();
- const blocks=[...root.querySelectorAll<HTMLElement>('[data-md-kind],.paragraph-gap,.body-placeholder')].filter(element=>!excluded(element,root));
- const placeholder=root.querySelector<HTMLElement>('.body-placeholder'),lastLine=source.slice(source.lastIndexOf('\n',Math.max(0,target-1))+1,target),trailingLine=target>0&&source[target-1]==='\n';
- const emptyBlock=!trailingLine?blocks.filter(element=>!element.textContent?.replace(/\u200b/g,'').trim()).at(-1):undefined;
- const explicit=emptyUnit?.element??(source.length===0?(placeholder?.querySelector<HTMLElement>('[data-md-kind="p"]')??placeholder):emptyBlock);
- const insetX=cssNumber(bodyStyle.getPropertyValue('--md-inset-x'),16),insetY=cssNumber(bodyStyle.getPropertyValue('--md-inset-top'),cssNumber(bodyStyle.getPropertyValue('--md-inset-y'),12));
- let font:CSSStyleDeclaration,x=bodyBox.left+insetX,y=bodyBox.top+insetY;
- if(explicit&&(!explicit.classList.contains('paragraph-gap')||explicit.hasAttribute('data-md-kind'))){
-  font=getComputedStyle(explicit);
-  const frame=explicit.closest<HTMLElement>('.rich-flow-line')??explicit.closest<HTMLElement>('[data-md-kind]')??explicit,box=frame.getBoundingClientRect(),frameStyle=getComputedStyle(frame);
-  x=box.left+cssNumber(frameStyle.borderLeftWidth)+cssNumber(frameStyle.paddingLeft);y=box.top+cssNumber(frameStyle.borderTopWidth)+cssNumber(frameStyle.paddingTop);
-  if(frame!==explicit){
-   const inlineBox=explicit.getBoundingClientRect();
-   if(inlineBox.height>0){x=inlineBox.left+cssNumber(font.borderLeftWidth)+cssNumber(font.paddingLeft);y=inlineBox.top+cssNumber(font.borderTopWidth)+cssNumber(font.paddingTop);}
-   else{
-    // Empty inline nodes can have a zero rectangle. Retain preceding list/checkbox
-    // chrome, but never substitute the body origin for this line's content box.
-    let branch:Element|null=explicit,edge:number|undefined;
-    while(branch&&branch!==frame&&edge===undefined){
-     for(let previous=branch.previousElementSibling;previous;previous=previous.previousElementSibling){
-      if(previous.matches('[data-editor-caret-anchor],button,[aria-hidden="true"],.image-placement'))continue;
-      const previousBox=previous.getBoundingClientRect();if(previousBox.width>0&&previousBox.height>0){edge=previousBox.right+cssNumber(getComputedStyle(previous).marginRight);break;}
-     }
-     branch=branch.parentElement;
-    }
-    if(edge!==undefined)x=edge;
-   }
+/** Remove only fallback nodes created for a DOM lacking its own mapped empty line. */
+export function removeFormattedFallbacks(root:HTMLElement):void{for(const element of root.querySelectorAll('[data-editor-generated-empty]'))element.remove();}
+/** A native empty line lives before a view-only BR in the ordinary text flow. */
+function emptyCaretPoint(root:HTMLElement,source:string,target:number,all:Unit[],emptyUnit?:Unit):FormattedPoint{
+ let element=emptyUnit?.element;
+ if(!element){
+  const flow=root.querySelector<HTMLElement>('.rich-image-flow')??root;
+  const blocks=[...root.querySelectorAll<HTMLElement>('[data-md-kind],.paragraph-gap')].filter(block=>!excluded(block,root));
+  let frame=blocks.find(block=>!block.textContent?.trim());
+  if(!frame){
+   frame=root.ownerDocument.createElement('p');frame.className='rich-text-paragraph rich-text-inset';frame.dataset.mdKind='p';frame.dataset.editorGeneratedEmpty='true';
+   const next=all.find(unit=>unit.start>target)?.element.closest('[data-md-kind]');if(next)next.before(frame);else flow.append(frame);
   }
- }else{
-  // Read the real theme's normal paragraph typography, including custom p rules.
-  // The probe stays outside the text flow and is removed before returning.
-  const probe=root.ownerDocument.createElement('p');probe.className='rich-text-paragraph rich-text-inset';probe.dataset.mdKind='p';probe.style.cssText='position:absolute;visibility:hidden;pointer-events:none';body.append(probe);font=getComputedStyle(probe);
-  const values={fontFamily:font.fontFamily,fontSize:font.fontSize,fontWeight:font.fontWeight,fontStyle:font.fontStyle,letterSpacing:font.letterSpacing,color:font.color,lineHeight:font.lineHeight,marginTop:font.marginTop,borderTopWidth:font.borderTopWidth,paddingTop:font.paddingTop};probe.remove();
-  font=values as CSSStyleDeclaration;
-  if(explicit)y=explicit.getBoundingClientRect().top;
-  else if(trailingLine||source.slice(0,target).includes('\n')&&lastLine.length){
-   const previous=all.filter(unit=>!unit.atomic&&unit.end<=target&&unit.element.textContent?.replace(/\u200b/g,'').length).at(-1),block=previous?.element.closest<HTMLElement>('[data-md-kind]')??previous?.element;
-   if(block){const box=block.getBoundingClientRect(),style=getComputedStyle(block),lineHeight=cssNumber(font.lineHeight,cssNumber(font.fontSize,13)*1.6),lines=(source.slice(previous!.end,target).match(/\n/g)??[]).length;y=box.bottom+Math.max(cssNumber(style.marginBottom),cssNumber(font.marginTop))+cssNumber(font.borderTopWidth)+cssNumber(font.paddingTop)+Math.max(0,lines-1)*lineHeight;}
-  }
+  element=root.ownerDocument.createElement('span');element.className='rich-image-text';element.dataset.sourceStart=String(target);element.dataset.sourceEnd=String(target);element.dataset.editorGeneratedEmpty='true';frame.append(element);
  }
- const height=cssNumber(font.lineHeight,cssNumber(font.fontSize,cssNumber(bodyStyle.fontSize,13))*1.6);
- let anchor=root.querySelector<HTMLElement>(`[data-editor-caret-anchor][data-source-start="${target}"]`);if(!anchor){
-  anchor=root.ownerDocument.createElement('span');anchor.dataset.editorCaretAnchor='true';anchor.textContent='\u200b';
-  // DOM order must match source order as well: otherwise selecting two empty-line endpoints omits the real text between them.
-  const first=all[0],next=all.find(unit=>unit.start>target);
-  if(emptyUnit)emptyUnit.element.append(anchor);
-  else if(first&&target<=first.start)root.prepend(anchor);
-  else if(target>=source.length)root.append(anchor);
-  else if(next)(next.element.closest('[data-md-kind]')??next.element).before(anchor);
-  else root.append(anchor);
- }
- anchor.style.cssText='position:absolute;display:block;width:0;overflow:visible;pointer-events:none;white-space:pre';
- const container=anchor.offsetParent instanceof HTMLElement?anchor.offsetParent:root,containerBox=container===root?rootBox:container.getBoundingClientRect();
- anchor.style.left=`${x-containerBox.left-container.clientLeft+container.scrollLeft}px`;anchor.style.top=`${y-containerBox.top-container.clientTop+container.scrollTop}px`;anchor.style.height=`${height}px`;anchor.style.lineHeight=`${height}px`;
- for(const key of ['fontFamily','fontSize','fontWeight','fontStyle','letterSpacing','color'] as const)anchor.style[key]=font[key];
- anchor.dataset.sourceStart=String(target);anchor.dataset.sourceEnd=String(target);return {node:anchor.firstChild!,offset:0};
+ element.dataset.editorCaretHost='true';
+ let tail=element.querySelector<HTMLBRElement>(':scope > br[data-editor-caret-tail]');
+ if(!tail){tail=root.ownerDocument.createElement('br');tail.dataset.editorCaretTail='true';element.append(tail);}
+ return {node:element,offset:[...element.childNodes].indexOf(tail)};
 }
 export function formattedPointAtOffset(root:HTMLElement,source:string,offset:number,bias=1):FormattedPoint{
- const target=Math.max(0,Math.min(source.length,offset)),all=units(root).filter(unit=>!unit.element.hasAttribute('data-editor-caret-anchor'));let closest:Unit|undefined,index=0,distance=Infinity;
+ const target=Math.max(0,Math.min(source.length,offset)),all=units(root);let closest:Unit|undefined,index=0,distance=Infinity;
  for(const unit of all){
   if(unit.atomic){if(target>=unit.start&&target<=unit.end)return childBoundary(unit.element,target===unit.end || target>unit.start&&bias>0);continue;}
   for(let i=0;i<unit.offsets.length;i++){const d=Math.abs(unit.offsets[i]!-target);if(d<distance || d===distance&&bias>0){distance=d;closest=unit;index=i;}}
  }
  // Shared visual-line offsets have two valid DOM points. Keep the requested affinity.
- if(closest&&distance===0)return closest.element.textContent?.length?textPoint(closest.element,index):emptyCaretAnchor(root,source,target,all,closest);
+ if(closest&&distance===0)return closest.element.textContent?.length?textPoint(closest.element,index):emptyCaretPoint(root,source,target,all,closest);
  // A source prefix can have no glyphs yet (for example '# ' or '- [ ] ').
  if(!closest || target>Math.max(0,...all.map(unit=>unit.end)) && /\n(?:\s|[#>*+\-\d.[\]xX])*$/u.test(source.slice(0,target)) || !all.length){
-  return emptyCaretAnchor(root,source,target,all);
+  return emptyCaretPoint(root,source,target,all);
  }
  return textPoint(closest.element,index);
 }
@@ -118,8 +77,6 @@ export function formattedDOMRange(root:HTMLElement,fallback:FormattedRange):Form
  return {start:Math.min(start,end),end:Math.max(start,end),backward:!selection.isCollapsed&&dom.startContainer===selection.focusNode&&dom.startOffset===selection.focusOffset,inside:true};
 }
 export function setFormattedDOMRange(root:HTMLElement,source:string,range:FormattedRange):FormattedSnapshot{
- // Both endpoints may be empty source lines. A shared mutable anchor would collapse that range to its last endpoint.
- for(const anchor of root.querySelectorAll<HTMLElement>('[data-editor-caret-anchor]'))if(Number(anchor.dataset.sourceStart)!==range.start&&Number(anchor.dataset.sourceStart)!==range.end)anchor.remove();
  const first=formattedPointAtOffset(root,source,range.start,1),last=range.start===range.end?first:formattedPointAtOffset(root,source,range.end,-1),selection=root.ownerDocument.getSelection();
  if(selection&&range.start===range.end){
   // Reinstall the native caret after a DOM change, including a line's text offset zero.
@@ -143,13 +100,20 @@ export function formattedCaretRect(root:HTMLElement,source:string,offset:number)
  };
  try{
   range.setStart(point.node,point.offset);range.collapse(true);const native=measured(range);if(native)return native;
-  const element=point.node.nodeType===1?point.node as HTMLElement:point.node.parentElement!,anchor=element.closest<HTMLElement>('[data-editor-caret-anchor]');
-  if(anchor){const box=anchor.getBoundingClientRect();return usable(box)?new Rect(box.left,box.top,0,box.height):null;}
+  const element=point.node.nodeType===1?point.node as HTMLElement:point.node.parentElement!;
+  if(point.node.nodeType===1){
+   const tail=point.node.childNodes[point.offset];
+   if(tail instanceof HTMLElement&&tail.matches('br[data-editor-caret-tail]')){
+    range.selectNode(tail);const line=measured(range);if(line)return new Rect(line.left,line.top,0,line.height);
+    const box=element.getBoundingClientRect();if(usable(box))return new Rect(box.left,box.top,0,box.height);
+   }
+   return null;
+  }
   if(point.node.nodeType!==3)return null;
   const direct=glyph(point.node,point.offset,false)??glyph(point.node,point.offset,true);if(direct)return direct;
   // At a source/format fragment boundary either neighboring glyph may have a
   // measurable edge. Stay on the same rendered line/block and stop at atoms.
-  const scope=element.closest('.rich-flow-line,[data-md-kind]')??root,all=units(root).filter(unit=>scope.contains(unit.element)&&!unit.element.hasAttribute('data-editor-caret-anchor'));
+  const scope=element.closest('.rich-flow-line,[data-md-kind]')??root,all=units(root).filter(unit=>scope.contains(unit.element));
   const nodes:(Node|null)[]=[];for(const unit of all){if(unit.atomic){nodes.push(null);continue;}const walker=root.ownerDocument.createTreeWalker(unit.element,4);let node:Node|null;while((node=walker.nextNode()))nodes.push(node);}
   const index=nodes.indexOf(point.node),previous=nodes[index-1],next=nodes[index+1];
   if(point.offset===0&&previous){const box=glyph(previous,previous.textContent?.length??0,true);if(box)return box;}
@@ -180,7 +144,7 @@ export function deleteFormattedSource(root:HTMLElement,source:string,range:Forma
    const from=at===0?0:source.lastIndexOf('\n',at-1)+1,newline=source.indexOf('\n',at),end=newline<0?source.length:newline,prefix=markdownListPrefixLength(source.slice(from,end).replace(/\r$/,'')),boundary=from+prefix;
    // Hidden inline openers can place the first visible glyph after the raw list
    // prefix. Clear the outer list first while retaining those inner wrappers.
-   const first=units(root).find(unit=>!unit.atomic&&!unit.element.hasAttribute('data-editor-caret-anchor')&&!unit.element.closest('[data-markdown-syntax]')&&unit.start>=boundary&&unit.start<end);
+   const first=units(root).find(unit=>!unit.atomic&&!unit.element.closest('[data-markdown-syntax]')&&unit.start>=boundary&&unit.start<end);
    if(prefix&&at>boundary&&first?.offsets[0]===at&&!formattedRangeIncludesSyntax(root,{...range,start:boundary,end:at})){const unwrapped=listMarkdownBackspace(source,boundary);if(unwrapped)result={value:unwrapped.value,offset:at-prefix};}
   }
   if(result)return {value:result.value,range:{...range,start:result.offset,end:result.offset},hiddenUnwrapped:true};
@@ -193,7 +157,6 @@ export function deleteFormattedSource(root:HTMLElement,source:string,range:Forma
  if(!backward&&(source[at]==='\n'||source[at]==='\r'&&source[at+1]==='\n'))return replaceFormattedSource(source,{...range,end:at+(source[at]==='\r'?2:1)},'');
  for(const unit of units(root)){
   if(unit.atomic){spans.push({start:unit.start,end:unit.end});continue;}
-  if(unit.element.hasAttribute('data-editor-caret-anchor'))continue;
   const text=unit.element.textContent??'';
   for(const part of new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text)){const start=unit.offsets[part.index],end=unit.offsets[part.index+part.segment.length];if(start!==undefined&&end!==undefined&&end>start)spans.push({start,end});}
  }
@@ -284,7 +247,7 @@ export function formatSourceMark(source:string,range:FormattedRange,mark:string,
 export function selectedFormattedText(root:HTMLElement,source:string,range:FormattedRange):string{
  const objects=parseBodyObjects(source),parts:{start:number;end:number;text:string}[]=objects.filter(object=>object.start<range.end&&object.end>range.start).map(object=>({start:object.start,end:object.end,text:`<${object.displayName}>`}));
  for(const unit of units(root)){
-  if(unit.atomic||objects.some(object=>unit.start>=object.start&&unit.end<=object.end)||unit.element.closest('[data-markdown-syntax]')||unit.element.hasAttribute('data-editor-caret-anchor')||unit.end<=range.start||unit.start>=range.end)continue;
+  if(unit.atomic||objects.some(object=>unit.start>=object.start&&unit.end<=object.end)||unit.element.closest('[data-markdown-syntax]')||unit.end<=range.start||unit.start>=range.end)continue;
   const raw=unit.element.textContent??'';let part='',partStart:number|undefined,partEnd=unit.end;
   for(let index=0;index<raw.length;index++){
    const from=unit.offsets[index]!,to=unit.offsets[index+1]!;if(from>=range.start&&to<=range.end&&to>from){partStart??=from;partEnd=to;part+=raw[index];}
@@ -297,5 +260,7 @@ export function selectedFormattedText(root:HTMLElement,source:string,range:Forma
  return text;
 }
 export function selectedFormattedSource(source:string,range:FormattedRange):string{
+ // A full source selection includes empty edge lines omitted by the rich AST.
+ if(range.start===0&&range.end===source.length)return source;
  const doc=parseRichBody(source),selection=TextSelection.between(doc.resolve(sourceToVisualPosition(doc,range.start)),doc.resolve(sourceToVisualPosition(doc,range.end,1))),slice=selection.content(),content=slice.content.firstChild?.isInline?Fragment.from(richBodySchema.nodes.paragraph!.create(null,slice.content)):slice.content;return richBodySerializer.serialize(richBodySchema.topNodeType.create(null,content));
 }

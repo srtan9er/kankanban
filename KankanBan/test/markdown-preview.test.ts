@@ -49,7 +49,7 @@ test('a table accepts escaped pipes, code pipes and inline pictures',()=>fixture
  assert.equal(host.querySelectorAll('tbody td').length,2);assert.equal(host.querySelector('tbody td code')?.textContent,'x|y');assert.ok(host.querySelector('tbody td')!.textContent!.includes('a|b'));assert.equal(host.querySelectorAll('tbody td .image-placement').length,1);
 }));
 test('fence character and length must match before tasks resume rendering',()=>fixture('````\n~~~\n- [ ] literal\n```\n````\n- [ ] real',async host=>{
- assert.equal(host.querySelectorAll('input').length,1);assert.match(host.querySelector('pre')!.textContent!,/~~~\n- \[ \] literal\n```/);
+ assert.equal(host.querySelectorAll('input').length,1);await act(async()=>host.querySelector<HTMLButtonElement>('pre .markdown-block-toggle')!.click());assert.equal(host.querySelectorAll('input').length,1);assert.match(host.querySelector('pre')!.textContent!,/~~~\n- \[ \] literal\n```/);
 }));
 test('image insertion cannot split escaped markers, rules or table separators',()=>{
  const escaped='\\*literal';assert.equal(safeFlowOffset(escaped,1),0);

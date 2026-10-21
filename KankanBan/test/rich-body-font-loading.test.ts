@@ -21,6 +21,7 @@ for(const event of ['loadingdone','kkb:theme-change'])test(`${event} recomputes 
  const lineCounts=()=>({paragraph:host.querySelectorAll('[data-md-kind=p] .rich-flow-line').length,code:host.querySelectorAll('pre.rich-flow-paragraph .rich-flow-line').length});
  try{
   glyphWidth=4;clearCache();await act(async()=>root.render(createElement(Markdown,{text,images:[image],id:'font-loading',send:async()=>{writes++;}})));
+  await act(async()=>host.querySelector<HTMLButtonElement>('pre .markdown-block-toggle')!.click());
   const before=lineCounts(),body=host.querySelector('.rich-image-body')!,frame=host.querySelector<HTMLElement>('.image-placement')!,coordinates=[frame.style.left,frame.style.top,frame.style.width,frame.style.height];
   assert.ok(before.paragraph>0 && before.code>0,'both rich-inline and fenced-code caches must be exercised');
   const family=getComputedStyle(body).fontFamily;glyphWidth=12;

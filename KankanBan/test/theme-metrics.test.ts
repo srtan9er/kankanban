@@ -16,7 +16,7 @@ function styled(css:string,run:(host:HTMLElement)=>void){
 
 test('paragraph flow spacing includes the theme top and bottom borders',()=>styled('.metric-specimen p{font:20px serif;line-height:30px;margin:5px 0 7px;padding:3px 6px 4px;border-top:2px solid;border-bottom:3px solid}',host=>{
  const metric=readTextMetrics(host).paragraphs.p!;
- assert.equal(metric.before,10);assert.equal(metric.after,14);
+ assert.equal(metric.before,10);assert.equal(metric.after,14);assert.equal(metric.top,5);assert.equal(metric.bottom,7);
 }));
 
 test('measurement probes match the semantic selectors used by rendered paragraphs',()=>styled('.metric-specimen [data-md-kind=p]{font-size:21px;line-height:34px;letter-spacing:.3px;margin:9px 0}',host=>{

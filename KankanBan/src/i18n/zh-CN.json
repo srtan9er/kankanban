@@ -31,6 +31,10 @@
     "createHint": "新建 2×2 表格（Ctrl+T）"
   },
   "markdown": {
+    "expandCode": "展开代码块",
+    "collapseCode": "折叠代码块",
+    "expandQuote": "展开引用",
+    "collapseQuote": "折叠引用",
     "task": "切换任务状态：{arg0}"
   },
   "collaboration": {
@@ -1036,6 +1040,8 @@
     "assetMismatch": "分享包图片的内容与资源编号不一致。"
   },
   "images": {
+    "collapse": "折叠图片",
+    "expand": "展开图片 {arg0}",
     "editorToken": "<{arg0}>",
     "layerUp": "上移图层",
     "layerDown": "下移图层",
@@ -1373,7 +1379,7 @@
     "codeFencesHelp": "按行或段落显示符号时，展开当前代码块的起止围栏。“始终隐藏”优先，隐藏围栏时仍可退格取消代码块。",
     "autoCloseCodeFences": "排版编辑中自动补齐代码围栏",
     "autoContinueBlocks": "排版编辑中回车自动延续引用和列表",
-    "continueBlocksHelp": "在引用、无序或有序列表中按回车继续下一项；空列表项也继续，有序编号递增，新任务不勾选。空引用行再次回车退出引用。Shift+Enter 仅换行，不延续格式。",
+    "continueBlocksHelp": "在引用、无序或有序列表中按回车继续下一项；空引用和空列表项也保留并延续格式，有序编号递增，新任务不勾选。Shift+Enter 仅换行，不延续格式。",
     "followCaret": "输入或删除后滚动到光标位置",
     "indentSize": "代码缩进宽度",
     "indentSpaces": "{arg0} 个空格",

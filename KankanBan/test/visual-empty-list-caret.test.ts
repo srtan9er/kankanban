@@ -18,7 +18,6 @@ async function fixture(scope:'line'|'none',initial:string,run:(editor:HTMLDivEle
  const blockOf=(element:Element)=>element.closest<HTMLElement>('[data-md-kind],.paragraph-gap');
  HTMLElement.prototype.getBoundingClientRect=function(){
   const editor=this.closest<HTMLElement>('[data-visual-editor]');if(!editor)return nativeBox.call(this);
-  if(this.hasAttribute('data-editor-caret-anchor'))return new window.DOMRect(100+parseFloat(this.style.left),20+parseFloat(this.style.top),0,parseFloat(this.style.height));
   if(this===editor||this.classList.contains('rich-image-body'))return new window.DOMRect(100,20,500,500);
   const block=blockOf(this);if(block){const index=blocks(editor).indexOf(block);return new window.DOMRect(this===block?116:this.hasAttribute('data-source-start')&&block.matches('.md-list,.md-task')?140:116,60+index*80,this===block?460:(this.textContent?.length??0)*8,24);}
   return nativeBox.call(this);
@@ -67,7 +66,7 @@ test('a middle nonempty list deletion keeps the source and its remaining glyph o
 });
 test('EOF newline has an exact local source host for the final empty line',async()=>{
  for(const initial of ['first\n','first\n\n'])for(const scope of ['none','line'] as const)await fixture(scope,initial,async(editor,source)=>{
-  const offset=initial.length;await act(async()=>setVisualEditorSelection(editor,offset));const mapped=[...editor.querySelectorAll<HTMLElement>('[data-source-start]')].find(element=>!element.hasAttribute('data-editor-caret-anchor')&&element.dataset.sourceStart===String(offset)&&element.dataset.sourceEnd===String(offset));assert.ok(mapped,'EOF empty line is part of renderer source mapping');assert.ok(mapped.contains(document.getSelection()!.anchorNode));assert.equal(formattedDOMRange(editor,{start:offset,end:offset,backward:false,inside:true}).start,offset);
+  const offset=initial.length;await act(async()=>setVisualEditorSelection(editor,offset));const mapped=[...editor.querySelectorAll<HTMLElement>('[data-source-start]')].find(element=>element.dataset.sourceStart===String(offset)&&element.dataset.sourceEnd===String(offset));assert.ok(mapped,'EOF empty line is part of renderer source mapping');assert.ok(mapped.contains(document.getSelection()!.anchorNode));assert.equal(formattedDOMRange(editor,{start:offset,end:offset,backward:false,inside:true}).start,offset);
   await act(async()=>input(editor,'x'));assert.equal(source(),initial+'x');
  });
 });

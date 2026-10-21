@@ -1,4 +1,5 @@
-import {Children,useEffect,useRef,useState,type ReactNode} from 'react';
+import {Children,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
+import {WindowBodyToolbarTarget} from './WindowBodyToolbar.ts';
 import {imageFileInputs,type ImageImportInput} from './image-input.ts';
 import {uiText} from '../i18n/text.ts';
 
@@ -45,5 +46,6 @@ export function BodyInsertPill({onImages,onTable,disabled=false,onError,beforeIm
 }
 
 export function BodyToolStack({children}:{children:ReactNode}){
- return <div className="body-create-tools body-tool-stack" style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:6}}>{Children.map(children,child=>child==null?null:<div className="body-tool-row" style={{display:'flex',justifyContent:'flex-end',alignItems:'center',flex:'none'}}>{child}</div>)}</div>;
+ const inWindow=useContext(WindowBodyToolbarTarget)!==undefined;
+ return <div className="body-create-tools body-tool-stack" style={{display:'flex',flexDirection:inWindow?'row':'column',alignItems:inWindow?'center':'flex-end',gap:inWindow?4:6}}>{Children.map(children,child=>child==null?null:<div className="body-tool-row" style={{display:'flex',justifyContent:'flex-end',alignItems:'center',flex:'none'}}>{child}</div>)}</div>;
 }

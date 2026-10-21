@@ -15,7 +15,6 @@ export function enterMarkdownBlock(source:string,range:BlockEnterRange,continueB
  if(!continueBlocks||start!==end||/^(?: {4}|\t)/.test(line)||horizontalRule(line)||markdownFencedRanges(source).some(block=>start>=block.start&&start<=block.end))return splice(start,end,newline);
  const quote=/^( {0,3})>([ \t]|$)/.exec(line),list=quote?null:/^( {0,3})([-+*]|(\d{1,9})([.)]))([ \t]+)(?:\[([ xX])\]([ \t]+|$))?/.exec(line);
  const prefix=quote?.[0]??list?.[0];if(!prefix||start<lineStart+prefix.length)return splice(start,end,newline);
- if(quote&&!line.slice(prefix.length).trim())return splice(lineStart,lineEnd,'');
  let next:string;
  if(quote)next=quote[1]!+'>'+(quote[2]||' ');
  else{const item=list!,marker=item[3]===undefined?item[2]!:String(Number(item[3])+1).padStart(item[3].length,'0')+item[4]!;next=item[1]!+marker+item[5]!+(item[6]===undefined?'':'[ ]'+(item[7]||' '));}
