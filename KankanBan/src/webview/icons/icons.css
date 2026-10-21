@@ -1,4 +1,6 @@
 .ui-icon { display:block; flex:none; margin:0; pointer-events:none; }
+/* SVGs have no text baseline; center icon-only controls without changing their geometry. */
+#root button:where(:has(> .ui-icon:only-child)) { display:inline-flex; align-items:center; justify-content:center; line-height:1; }
 /* Transparent in every state, even under generic window/theme hover rules. */
 #root button.disclosure-button,
 #root button.disclosure-button:hover,
