@@ -314,7 +314,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
         onContextMenu={e => { e.preventDefault(); e.stopPropagation(); }}>
 
         <div className="child-card-content">
-        <div className="child-title-row">{editable && !isBuiltin(id) && <button className="reparent-grip child-reparent-grip" aria-label={uiText("webview/PrototypeNote.text002")} title={uiText("webview/PrototypeNote.text002")} onPointerDown={event=>{if(event.button!==0)return;event.stopPropagation();startDrag?.(id,event);}} onClick={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}/>}<h3>{child.title || uiText("webview/WorkspaceApp.text010")}</h3></div>
+        <div className="child-title-row">{editable && !isBuiltin(id) && <button className="reparent-grip child-reparent-grip" aria-label={uiText("webview/PrototypeNote.text002")} title={uiText("webview/PrototypeNote.text002")} onPointerDown={event=>{if(event.button!==0)return;event.stopPropagation();startDrag?.(id,event);}} onClick={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}/>}<h3 title={child.title || uiText("webview/WorkspaceApp.text010")}>{child.title || uiText("webview/WorkspaceApp.text010")}</h3></div>
         {preview.imageOnly?<ImageGallery images={preview.images} names={preview.names} compact removeControl={deleteButton}/>:<ChildPreview text={preview.text.replace(/<(?:image|table)_\d+>|[#*`>]/g,part=>part.startsWith('<')?part:'')} full={fullPreview} deleteButton={deleteButton}/>}
         </div>
 
