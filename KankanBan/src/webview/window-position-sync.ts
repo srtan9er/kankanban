@@ -9,9 +9,9 @@ export type PositionWindow={
 };
 type Frames={request:(callback:FrameRequestCallback)=>number;cancel:(id:number)=>void};
 /** Physical screen-position broadcasts and local logical-pixel canvas compensation. */
-export async function connectWindowPositions({label,window,bus,positions,fixed,shift,notify,error,frames={request:callback=>requestAnimationFrame(callback),cancel:id=>cancelAnimationFrame(id)}}:{
+export async function connectWindowPositions({label,window,bus,positions,fixed,shift,notify,error,pageScale=()=>1,frames={request:callback=>requestAnimationFrame(callback),cancel:id=>cancelAnimationFrame(id)}}:{
  label:string;window:PositionWindow;bus:DesktopBus;positions:WindowPositions;fixed:()=>boolean;
- shift:(delta:Point)=>void;notify:(position:WindowPositionUpdate)=>void;error:(reason:string)=>void;frames?:Frames;
+ shift:(delta:Point)=>void;notify:(position:WindowPositionUpdate)=>void;error:(reason:string)=>void;pageScale?:()=>number;frames?:Frames;
 }){
  let origin=await window.outerPosition(),sequence=0,originRevision=0,frame:number|null=null;
  let chainFixed=false,chainRevision=0,settleFrame:number|null=null,disposed=false;
@@ -34,7 +34,7 @@ export async function connectWindowPositions({label,window,bus,positions,fixed,s
  let scale=await window.scaleFactor();
  stops.push(await window.onScaleChanged(event=>{scale=event.payload.scaleFactor;}));
  stops.push(await window.onMoved(event=>{
-  const position=event.payload,delta={x:(position.x-origin.x)/scale,y:(position.y-origin.y)/scale};origin=position;originRevision++;
+  const position=event.payload,factor=scale*pageScale(),delta={x:(position.x-origin.x)/factor,y:(position.y-origin.y)/factor};origin=position;originRevision++;
   if(frame===null)frame=frames.request(()=>{frame=null;void bus.emit(`${DESKTOP_CHANNEL}:window-position`,{windowId:label,cardId:label==='main'?'000':cardIdFromLabel(label)!,x:origin.x,y:origin.y,sequence:++sequence} satisfies WindowPositionUpdate).catch(reason=>error(String(reason)));});
   if(!fixed()&&!chainFixed)shift(delta);
  }));

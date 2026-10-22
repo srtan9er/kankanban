@@ -54,6 +54,13 @@ test('reply errors retain accompanying snapshots and disposal rejects pending re
  const request=mirror.request({kind:'view',id:'c'});const rejected=assert.rejects(request,/denied/);await bus.emit(`${DESKTOP_CHANNEL}:reply`,{token:message!.token,to:'card-c',error:'denied',snapshot:snapshot(5)} satisfies DesktopReply);await rejected;assert.equal(seen.at(-1),5);
  const pending=mirror.request({kind:'view',id:'c'}),disposed=assert.rejects(pending);mirror.dispose();await disposed;stopCapture();assert.equal(count(),0);
 });
+test('canvas compensation divides physical motion by both monitor DPI and the current page scale',async()=>{
+ const {bus}=busFixture(),shifts:{x:number;y:number}[]=[],frames=new Map<number,FrameRequestCallback>();let page=1.5,frameId=0,moved:((event:{payload:{x:number;y:number}})=>void)|undefined;
+ const native:PositionWindow={outerPosition:async()=>({x:0,y:0}),scaleFactor:async()=>1.25,onMoved:async handler=>{moved=handler;return()=>{};},onScaleChanged:async()=>()=>{}};
+ const connection=await connectWindowPositions({label:'card-test',window:native,bus,positions:new WindowPositions(),fixed:()=>false,pageScale:()=>page,shift:delta=>shifts.push(delta),notify:()=>{},error:reason=>assert.fail(reason),frames:{request:callback=>{frames.set(++frameId,callback);return frameId;},cancel:id=>{frames.delete(id);}}});
+ try{moved!({payload:{x:150,y:75}});assert.deepEqual(shifts.at(-1),{x:80,y:40});page=.8;moved!({payload:{x:200,y:100}});assert.deepEqual(shifts.at(-1),{x:50,y:25});}finally{connection.dispose();}
+});
+
 test('request timeouts retain image and share exceptions',()=>{
  assert.equal(requestTimeout(null),12000);assert.equal(requestTimeout({kind:'share-export',id:'c'}),null);assert.equal(requestTimeout({kind:'images-import',id:'c',inputs:[]}),120000);
 });

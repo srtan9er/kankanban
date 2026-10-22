@@ -1,7 +1,8 @@
 import {useLayoutEffect,useRef} from 'react';
 import {windowFontScale,wheelFontScale} from '../core/window-font-scale.ts';
 import {registerEditor} from './drafts.ts';
-/** Capture before canvas/list handlers and suppress WebView's whole-page Ctrl zoom. */
+import {applyWindowScale,clearWindowScale} from './window-scale.ts';
+/** The legacy stored font-scale preference now controls one whole-page scale. */
 export function useWindowFontScale(identity:string,saved:unknown,save:(scale:number)=>Promise<unknown>,report:(error:string)=>void):void{
  const latest=useRef({save,report});latest.current={save,report};
  const runtime=useRef<{scale:number;dirty:boolean;pending:number}|null>(null);
@@ -9,11 +10,11 @@ export function useWindowFontScale(identity:string,saved:unknown,save:(scale:num
   const state={scale:windowFontScale(saved),dirty:false,pending:0};runtime.current=state;
   const persist=latest.current.save;
   let timer:ReturnType<typeof setTimeout>|undefined,flight=Promise.resolve();
-  const apply=()=>{document.documentElement.style.setProperty('--window-font-scale',String(state.scale));document.documentElement.dispatchEvent(new Event('kkb:theme-change'));};
+  const apply=()=>{void applyWindowScale(state.scale).catch(error=>latest.current.report(String(error)));};
   const flush=():Promise<void>=>{
-   clearTimeout(timer);if(!state.dirty)return flight;
+   clearTimeout(timer);if(!state.dirty)return Promise.all([flight,applyWindowScale(state.scale)]).then(()=>{});
    const value=state.scale;state.dirty=false;++state.pending;
-   flight=flight.catch(()=>{}).then(async()=>{await persist(value);}).catch(error=>{if(state.scale===value)state.dirty=true;latest.current.report(String(error));throw error;}).finally(()=>{--state.pending;});
+   flight=flight.catch(()=>{}).then(async()=>{if(state.scale===value)await applyWindowScale(value);await persist(value);}).catch(error=>{if(state.scale===value)state.dirty=true;latest.current.report(String(error));throw error;}).finally(()=>{--state.pending;});
    return flight;
   };
   const wheel=(event:WheelEvent)=>{
@@ -23,7 +24,7 @@ export function useWindowFontScale(identity:string,saved:unknown,save:(scale:num
   };
   const prepare=(event:Event)=>registerEditor(event,flush());
   apply();document.addEventListener('wheel',wheel,{capture:true,passive:false});document.addEventListener('kkb:prepare-close',prepare);
-  return()=>{clearTimeout(timer);document.removeEventListener('wheel',wheel,true);document.removeEventListener('kkb:prepare-close',prepare);void flush().catch(()=>{});runtime.current=null;document.documentElement.style.removeProperty('--window-font-scale');};
+  return()=>{clearTimeout(timer);document.removeEventListener('wheel',wheel,true);document.removeEventListener('kkb:prepare-close',prepare);if(state.dirty){const value=state.scale;void flight.catch(()=>{}).then(()=>persist(value)).catch(error=>latest.current.report(String(error)));}runtime.current=null;clearWindowScale();};
  },[identity]);
- useLayoutEffect(()=>{const state=runtime.current,next=windowFontScale(saved);if(state&&!state.dirty&&!state.pending&&state.scale!==next){state.scale=next;document.documentElement.style.setProperty('--window-font-scale',String(state.scale));document.documentElement.dispatchEvent(new Event('kkb:theme-change'));}},[saved]);
+ useLayoutEffect(()=>{const state=runtime.current,next=windowFontScale(saved);if(state&&!state.dirty&&!state.pending&&state.scale!==next){state.scale=next;void applyWindowScale(next).catch(error=>latest.current.report(String(error)));}},[saved]);
 }

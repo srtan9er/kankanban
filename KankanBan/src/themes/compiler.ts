@@ -1,6 +1,5 @@
 import {parse,type AtRule} from 'postcss';
 import valueParser from 'postcss-value-parser';
-import {scaleFontSizes} from './font-scale-css.ts';
 import {uiText} from '../i18n/text.ts';
 export type ThemeAsset={kind:string;content:string};
 export type ThemeReader=(path:string)=>Promise<ThemeAsset|null>;
@@ -39,7 +38,7 @@ export async function compileTheme(entry:string,read:ThemeReader):Promise<string
    }decl.value=values.toString();
    for(const node of strings){if(embedded(node.value))continue;const asset=await read(relative(path,node.value));if(!asset||asset.kind!=='asset')throw new Error(uiText('themes.missing',{arg0:node.value}));assetBytes+=asset.content.length;if(cssBytes+assetBytes>32*1024*1024)throw new Error(uiText('themes.tooLarge'));node.value=asset.content;}decl.value=values.toString();
   }
-  scaleFontSizes(root);return root.toString();
+  return root.toString();
  };
  // Overrides are separate imports so their @imports remain legal, in cascade order.
  const layers:string[]=[];

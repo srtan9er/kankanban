@@ -25,6 +25,7 @@ import {useScrollMemory} from './scroll-memory.ts';
 import {useManagerDrag} from './useManagerDrag.ts';
 import {useWindowResize} from './useWindowResize.ts';
 import {useWindowFontScale} from './useWindowFontScale.ts';
+import {windowFontScale} from '../core/window-font-scale.ts';
 import {CardBodyEditor,type CardBodyEditorHandle} from './CardBodyEditor.tsx';
 import type {BodyEditPoint} from './body-edit-position.ts';
 import {MarkdownEditor} from './MarkdownEditor.tsx';
@@ -122,7 +123,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
   useEffect(()=>{
     if(cardId||!isTauri())return;
     let disposed=false,unlisten:(()=>void)|undefined,unpin:(()=>void)|undefined;
-    const refresh=()=>{if(managerControlFlight.current)return;const revision=++managerModeRevision.current;void invoke<{collapsed:boolean;pinned:boolean;height?:number}|null>('window_preferences').then(preferences=>{if(preferences&&!disposed&&revision===managerModeRevision.current){if(preferences.collapsed&&managerExpandedHeight.current<=38&&typeof preferences.height==='number'&&Number.isFinite(preferences.height)&&preferences.height>38)managerExpandedHeight.current=preferences.height;showManagerCollapsed(preferences.collapsed);setManagerPinned(preferences.pinned);}}).catch(error=>{if(!disposed)setError(String(error));});};
+    const refresh=()=>{if(managerControlFlight.current)return;const revision=++managerModeRevision.current;void invoke<{collapsed:boolean;pinned:boolean;height?:number}|null>('window_preferences').then(preferences=>{if(preferences&&!disposed&&revision===managerModeRevision.current){if(preferences.collapsed&&managerExpandedHeight.current<=38&&typeof preferences.height==='number'&&Number.isFinite(preferences.height)&&preferences.height>38)managerExpandedHeight.current=preferences.height/windowFontScale(c.view.windowFontScales?.main);showManagerCollapsed(preferences.collapsed);setManagerPinned(preferences.pinned);}}).catch(error=>{if(!disposed)setError(String(error));});};
     refresh();window.addEventListener('focus',refresh);
     void listen<{label:string}>('kkb:window-activated',event=>{if(event.payload.label==='main')refresh();}).then(stop=>{if(disposed)stop();else unlisten=stop;}).catch(error=>{if(!disposed)setError(String(error));});
     void listen<{pinned:boolean}>('kkb:window-chain-pin',event=>{if(!disposed){++managerModeRevision.current;setManagerPinned(event.payload.pinned);}}).then(stop=>{if(disposed)stop();else unpin=stop;}).catch(error=>{if(!disposed)setError(String(error));});

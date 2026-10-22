@@ -1,6 +1,6 @@
 {
   "windowControls": {
-    "invalidFontScale": "窗口字号比例无效。",
+    "invalidFontScale": "窗口页面缩放比例无效。",
     "collapse": "折叠窗口",
     "expand": "展开窗口",
     "minimize": "最小化窗口",

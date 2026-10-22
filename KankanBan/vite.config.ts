@@ -1,10 +1,8 @@
 import {fileURLToPath} from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import {windowFontScaleCss} from './src/themes/font-scale-css.ts';
 
 export default defineConfig({
-  css:{postcss:{plugins:[windowFontScaleCss()]}},
   plugins: [react(), {
     name: 'kkb-development-identity',
     configureServer(server) {

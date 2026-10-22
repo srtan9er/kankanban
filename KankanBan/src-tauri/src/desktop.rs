@@ -11,7 +11,12 @@ pub struct DesktopState {
     pub chain_destroy_suppression: Mutex<BTreeSet<String>>,
     pub chain_effects: tokio::sync::Mutex<()>,
     pub snap_distance:Mutex<Option<f64>>,
+    pub content_scales:Mutex<BTreeMap<String,f64>>,
 }
+fn content_scale(app:&tauri::AppHandle,label:&str)->f64{app.state::<DesktopState>().content_scales.lock().ok().and_then(|scales|scales.get(label).copied()).unwrap_or(1.0)}
+fn valid_content_scale(scale:f64)->bool{scale.is_finite()&&(0.6..=2.0).contains(&scale)}
+fn collapsed_height(scale:f64)->f64{38.0*scale}
+fn css_point(x:f64,y:f64,dpi:f64,scale:f64)->(f64,f64){(x/(dpi*scale),y/(dpi*scale))}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,7 +45,7 @@ fn minimum_height(app: &tauri::AppHandle, window: &tauri::WebviewWindow) -> f64 
     let main=window.label()=="main";
     let board=app.state::<DesktopState>().boards.lock().map(|b|b.contains(window.label())).unwrap_or(false);
     let collapsed = app.state::<DesktopState>().prefs.lock().ok().and_then(|p| p.get(window.label()).map(|p|p.collapsed)).unwrap_or(false);
-    minimum_window_height(main,collapsed,board)
+    minimum_window_height(main,collapsed,board)*content_scale(app,window.label())
 }
 fn minimum_window_height(main: bool, collapsed: bool, board: bool) -> f64 {
     if collapsed {38.0} else if main {if board {layout_metrics().card_min_height+layout_metrics().board_main_chrome_height}else{320.0}}
@@ -49,7 +54,7 @@ fn minimum_window_height(main: bool, collapsed: bool, board: bool) -> f64 {
 
 fn minimum_width(app: &tauri::AppHandle, window: &tauri::WebviewWindow) -> f64 {
     let board = app.state::<DesktopState>().boards.lock().map(|b| b.contains(window.label())).unwrap_or(false);
-    if board { board_min_width(window.label() == "main") } else if window.label() == "main" { 480.0 } else { note_min_width() }
+    (if board { board_min_width(window.label() == "main") } else if window.label() == "main" { 480.0 } else { note_min_width() })*content_scale(app,window.label())
 }
 
 #[tauri::command]
@@ -224,7 +229,7 @@ pub fn restore_window(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
     let _ = window.set_min_size(Some(LogicalSize::new(minimum_width(app,window),minimum_height(app,window))));
     let pref = app.state::<DesktopState>().prefs.lock().ok().and_then(|p| p.get(window.label()).cloned());
     if let Some(p) = pref {
-        let _ = window.set_size(LogicalSize::new(p.width.max(minimum_width(app, window)), if p.collapsed { 38.0 } else { p.height.max(minimum_height(app,window)) }));
+        let _ = window.set_size(LogicalSize::new(p.width.max(minimum_width(app, window)), if p.collapsed { collapsed_height(content_scale(app,window.label())) } else { p.height.max(minimum_height(app,window)) }));
         let monitors = window.available_monitors().unwrap_or_default();
         let visible = monitors.iter().any(|m| { let a = m.work_area(); p.x + 80 > a.position.x && p.y + 38 > a.position.y && p.x < a.position.x + a.size.width as i32 && p.y < a.position.y + a.size.height as i32 });
         if visible { let _ = window.set_position(PhysicalPosition::new(p.x, p.y)); }
@@ -274,6 +279,8 @@ pub async fn reload_workspace(app: tauri::AppHandle, window: tauri::WebviewWindo
         return Err(error);
     }
     app.state::<DesktopState>().boards.lock().map_err(|e|e.to_string())?.clear();
+    app.state::<DesktopState>().content_scales.lock().map_err(|e|e.to_string())?.clear();
+    window.set_zoom(1.0).map_err(|e|e.to_string())?;
     restore_window(&app, &window);
     Ok(())
     }).await
@@ -286,7 +293,33 @@ pub async fn window_preferences(app: tauri::AppHandle, window: tauri::WebviewWin
 fn remember_window_size(value:&mut WindowPrefs,width:f64,height:f64){
     value.width=width;if !value.collapsed {value.height=height;}
 }
-fn resized_height(height:f64,min:f64,max:f64,collapsed:bool)->f64{if collapsed {38.0}else{height.clamp(min,max)}}
+fn resized_height(height:f64,min:f64,max:f64,collapsed:bool,scale:f64)->f64{if collapsed {collapsed_height(scale)}else{height.clamp(min,max)}}
+#[tauri::command]
+pub async fn set_window_scale(app:tauri::AppHandle,window:tauri::WebviewWindow,scale:f64)->Result<(),String>{
+    if !valid_content_scale(scale){return Err(crate::i18n::text("windowControls.invalidFontScale",&[]));}
+    crate::window_chain_runtime::with_window_effects(&app,||{
+        let old=content_scale(&app,window.label());if old==scale{return window.set_zoom(scale).map_err(|e|e.to_string());}
+        crate::window_chain_runtime::cancel_active(&app)?;
+        window.set_zoom(scale).map_err(|e|e.to_string())?;
+        app.state::<DesktopState>().content_scales.lock().map_err(|e|e.to_string())?.insert(window.label().to_owned(),scale);
+        let result=(||{
+            let dpi=window.scale_factor().map_err(|e|e.to_string())?;let size=window.inner_size().map_err(|e|e.to_string())?;
+            let min_w=minimum_width(&app,&window);let min_h=minimum_height(&app,&window);
+            let collapsed=app.state::<DesktopState>().prefs.lock().map_err(|e|e.to_string())?.get(window.label()).is_some_and(|p|p.collapsed);
+            window.set_min_size(Some(LogicalSize::new(min_w,min_h))).map_err(|e|e.to_string())?;
+            let height=if collapsed {collapsed_height(scale)}else{(size.height as f64/dpi).max(min_h)};
+            let width=(size.width as f64/dpi).max(min_w);
+            if (width-size.width as f64/dpi).abs()>0.1||(height-size.height as f64/dpi).abs()>0.1{
+                window.set_size(LogicalSize::new(width,height)).map_err(|e|e.to_string())?;
+                crate::window_chain_runtime::reflow(&app,window.label(),true)?;
+                save_windows(&app,std::iter::once(window.clone()))?;
+            }
+            Ok(())
+        })();
+        if result.is_err(){app.state::<DesktopState>().content_scales.lock().map_err(|e|e.to_string())?.insert(window.label().to_owned(),old);let _=window.set_zoom(old);let _=window.set_min_size(Some(LogicalSize::new(minimum_width(&app,&window),minimum_height(&app,&window))));}
+        result
+    }).await
+}
 #[tauri::command]
 pub async fn set_note_mode(app: tauri::AppHandle, window: tauri::WebviewWindow, collapsed: Option<bool>, pinned: Option<bool>) -> Result<(), String> {
     crate::window_chain_runtime::with_window_effects(&app,||set_note_mode_inner(&app,&window,collapsed,pinned)).await
@@ -298,7 +331,7 @@ pub(crate) fn set_note_mode_inner(app: &tauri::AppHandle, window: &tauri::Webvie
         let p = prefs.get_mut(window.label()).ok_or("窗口状态不存在")?;
         if let Some(value) = collapsed { p.collapsed = value; } p.clone() };
     window.set_min_size(Some(LogicalSize::new(minimum_width(&app,&window),minimum_height(&app,&window)))).map_err(|e|e.to_string())?;
-    window.set_size(LogicalSize::new(preference.width.max(minimum_width(&app, &window)), if preference.collapsed { 38.0 } else { preference.height.max(minimum_height(&app,&window)) })).map_err(|e| e.to_string())?;
+    window.set_size(LogicalSize::new(preference.width.max(minimum_width(&app, &window)), if preference.collapsed { collapsed_height(content_scale(app,window.label())) } else { preference.height.max(minimum_height(&app,&window)) })).map_err(|e| e.to_string())?;
     window.set_always_on_top(preference.pinned).map_err(|e| e.to_string())?;
     if let Some(pinned)=pinned {crate::window_chain_runtime::set_pinned(app,window.label(),pinned)?;}
     if collapsed.is_some(){crate::window_chain_runtime::reflow(&app,window.label(),true)?;save_windows(app,std::iter::once(window.clone()))?;}Ok(())
@@ -348,7 +381,7 @@ pub async fn resize_note(app: tauri::AppHandle, window: tauri::WebviewWindow, wi
     let min_h = minimum_height(&app, &window);
     let max_h = area.map(|s| s.height as f64 / scale).unwrap_or(1200.0).max(min_h);
     let collapsed=app.state::<DesktopState>().prefs.lock().map_err(|e|e.to_string())?.get(window.label()).is_some_and(|p|p.collapsed);
-    window.set_size(LogicalSize::new(width.clamp(min_w, max_w), resized_height(height,min_h,max_h,collapsed))).map_err(|e| e.to_string())?;
+    window.set_size(LogicalSize::new(width.clamp(min_w, max_w), resized_height(height,min_h,max_h,collapsed,content_scale(&app,window.label())))).map_err(|e| e.to_string())?;
     crate::window_chain_runtime::reflow(&app,window.label(),finish.unwrap_or(true))?;
     if finish.unwrap_or(true) {save_windows(&app,std::iter::once(window))?;} Ok(())
     }).await
@@ -381,7 +414,7 @@ pub async fn window_at_point(app: tauri::AppHandle, x: f64, y: f64, ignore_label
         #[cfg(windows)] if w.hwnd().ok().map(|h| h.0) != Some(root_hwnd) { continue; }
         let (Ok(p), Ok(s)) = (w.inner_position(), w.inner_size()) else { continue; };
         if x >= p.x as f64 && y >= p.y as f64 && x < p.x as f64 + s.width as f64 && y < p.y as f64 + s.height as f64 {
-            let scale = w.scale_factor().unwrap_or(1.0); return Some(Hit { label, x: (x - p.x as f64) / scale, y: (y - p.y as f64) / scale });
+            let (x,y)=css_point(x-p.x as f64,y-p.y as f64,w.scale_factor().unwrap_or(1.0),content_scale(&app,&label));return Some(Hit{label,x,y});
         }
     }
     None
@@ -415,10 +448,18 @@ mod tests {
         let mut value=WindowPrefs{x:0,y:0,width:300.0,height:640.0,collapsed:true,pinned:false};
         remember_window_size(&mut value,420.0,38.0);
         assert_eq!(value.width,420.0);assert_eq!(value.height,640.0);
-        assert_eq!(resized_height(250.0,38.0,1200.0,true),38.0);
+        assert_eq!(resized_height(250.0,38.0,1200.0,true,1.0),38.0);
+        assert_eq!(resized_height(250.0,57.0,1200.0,true,1.5),57.0);
         value.collapsed=false;remember_window_size(&mut value,450.0,700.0);
         assert_eq!(value.width,450.0);assert_eq!(value.height,700.0);
-        assert_eq!(resized_height(20.0,240.0,1200.0,false),240.0);
+        assert_eq!(resized_height(20.0,240.0,1200.0,false,1.0),240.0);
+    }
+    #[test]
+    fn page_scale_changes_titlebar_and_cross_window_coordinates_together(){
+        assert_eq!(collapsed_height(2.0),76.0);assert_eq!(collapsed_height(0.6),22.8);
+        assert_eq!(css_point(300.0,180.0,1.25,1.5),(160.0,96.0));
+        for scale in [0.6,1.0,1.5,2.0]{assert!(valid_content_scale(scale));}
+        for scale in [0.0,-1.0,2.1,f64::NAN,f64::INFINITY]{assert!(!valid_content_scale(scale));}
     }
     #[test]
     fn card_and_board_minima_include_scrollbars_and_chrome() {

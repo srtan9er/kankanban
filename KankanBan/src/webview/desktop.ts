@@ -1,4 +1,5 @@
 import {HISTORY_FEEDBACK} from './history-feedback.ts';
+import {currentWindowScale} from './window-scale.ts';
 import type {HistoryNotice} from '../core/scoped-history.ts';
 import {connectDesktopDrag} from './desktop-drag.ts';
 import {cardIdFromLabel,windowIdFromLabel,windowAnchor,windowLabel} from '../core/window-identity.ts';
@@ -75,7 +76,7 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
   document.addEventListener('kkb:window-operation',onWindowOperation);
   unlisteners.push(()=>document.removeEventListener('kkb:window-operation',onWindowOperation));
   const dragState={fixed:false};
-  const positionSync=await connectWindowPositions({label,window:w,bus,positions:c.windowPositions,fixed:()=>dragState.fixed,
+  const positionSync=await connectWindowPositions({label,window:w,bus,positions:c.windowPositions,fixed:()=>dragState.fixed,pageScale:currentWindowScale,
     shift:delta=>document.dispatchEvent(new CustomEvent(CANVAS_WINDOW_SHIFT,{detail:delta})),
     notify:position=>document.dispatchEvent(new CustomEvent('kkb:card-window-position',{detail:position})),error:reason=>errorHandler(reason)});
   unlisteners.push(()=>positionSync.dispose());

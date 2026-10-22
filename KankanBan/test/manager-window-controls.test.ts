@@ -44,12 +44,12 @@ test('collapsed manager keeps the resize handle at the end of its title bar',asy
  const f=await fixture();try{await f.click('.manager-collapse');const grip=f.host.querySelector('.window-resize-handle');assert.ok(grip?.closest('.manager-navigation'));assert.ok(grip?.classList.contains('collapsed-resize-handle'));}finally{await f.close();}
 });
 
-test('Ctrl wheel changes only this window font scale and ordinary wheel stays available',async()=>{
+test('Ctrl wheel changes this window page scale and ordinary wheel stays available',async()=>{
  const f=await fixture();try{
   const shell=f.host.querySelector<HTMLElement>('.workspace-app')!,plain=new window.WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-120});
   await act(async()=>shell.dispatchEvent(plain));assert.equal(plain.defaultPrevented,false);
   const zoom=new window.WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,deltaY:-120});await act(async()=>shell.dispatchEvent(zoom));assert.equal(zoom.defaultPrevented,true);
-  assert.ok(Number(document.documentElement.style.getPropertyValue('--window-font-scale'))>1);
+  assert.ok(Number(document.documentElement.style.getPropertyValue('--window-scale'))>1);
   await act(async()=>document.dispatchEvent(new CustomEvent('kkb:prepare-close',{detail:{promises:[]}})));
   await act(async()=>new Promise(resolve=>setTimeout(resolve,240)));
   assert.ok((f.controller.view as unknown as {windowFontScales:Record<string,number>}).windowFontScales.main!>1);assert.equal(f.session.events.filter(e=>e.type!=='card_create').length,0);
