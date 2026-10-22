@@ -1,3 +1,4 @@
+import {MessageNotice} from './MessageCenter.tsx';
 import {useState} from 'react';
 import {DEFAULT_MARKDOWN_EDITOR_OPTIONS,type MarkdownEditorOptions} from '../core/markdown-editor-options.ts';
 import {uiText} from '../i18n/text.ts';
@@ -52,6 +53,6 @@ export function MarkdownEditorSettings({options,send,disabled=false}:{options:Re
       <p>{uiText('markdownEditor.copyHelp')}</p><p>{uiText('markdownEditor.sourceHelp')}</p>
       <button type="button" onClick={()=>update({...DEFAULT_MARKDOWN_EDITOR_OPTIONS})}>{uiText('markdownEditor.reset')}</button>
     </fieldset>
-    {error&&<p role="alert">{error}</p>}
+    <MessageNotice text={error}/>
   </section>;
 }

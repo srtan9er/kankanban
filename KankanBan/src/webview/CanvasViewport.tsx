@@ -1,3 +1,4 @@
+import {MessageNotice} from './MessageCenter.tsx';
 import {useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {EditMode} from './edit-mode.ts';
 import {ViewportInkToolbar} from './ViewportInkToolbar.tsx';
@@ -123,6 +124,6 @@ export function CanvasViewport({parent,entries,visibleIds,renderCard,onCommit,on
   {editable&&<ViewportInkToolbar anchor={viewport}><InkPill mode={mode.mode} toggle={mode.toggle}/></ViewportInkToolbar>}
   {!entries.length&&!ink.document.strokes.length&&!drawingMode&&!preview&&<div className="canvas-empty">{uiText('webview/CanvasViewport.text002')}</div>}
   <button disabled={!editable||drawingMode} className="floating-add-card" aria-label={uiText('webview/CanvasViewport.text003')} title={uiText('webview/CanvasViewport.text003')} onClick={()=>{const world={x:(scene.extent.width/2-c.x)/c.zoom,y:(scene.extent.height/2-c.y)/c.zoom},offset=reference(world);void Promise.resolve(onCreate(world.x-offset.x,world.y-offset.y)).then(result=>{const id=(result as {createdId?:string}|undefined)?.createdId;if(id){seeds.current.set(id,offset);camera.redraw();}}).catch(reason=>setError(String(reason)));}}><AddIcon/></button>
-  {(error||ink.error||mode.error||camera.error)&&<div className="canvas-error" role="alert">{error||ink.error||mode.error||camera.error}</div>}
+  <MessageNotice text={error||ink.error||mode.error||camera.error}/>
  </div>;
 }

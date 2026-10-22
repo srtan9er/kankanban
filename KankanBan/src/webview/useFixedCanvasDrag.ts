@@ -9,6 +9,7 @@ export function useFixedCanvasDrag(enabled:boolean,bindings:CanvasDragBindings,s
   return()=>{window.removeEventListener('mouseup',reset,true);window.removeEventListener('blur',reset);};
  },[]);
  const begin=(event:ReactPointerEvent):void=>{
+  if((event.target as Element).closest('.app-messages'))return;
   if(document.documentElement.dataset.doodleExiting)return;
   const right=event.button===2 || !!(event.buttons&2);
   if(!enabled || !right && (event.target as HTMLElement).closest('button,textarea,select,input:not([readonly]),[role=separator],[data-drawing-surface]'))return;

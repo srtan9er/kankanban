@@ -1,4 +1,10 @@
 {
+  "messages": {
+    "close": "点击关闭消息",
+    "retry": "重试",
+    "pageScale": "页面 {arg0}% · {arg1} × {arg2}",
+    "cssPixels": "可见区域，单位：CSS 像素"
+  },
   "windowControls": {
     "invalidFontScale": "窗口页面缩放比例无效。",
     "collapse": "折叠窗口",

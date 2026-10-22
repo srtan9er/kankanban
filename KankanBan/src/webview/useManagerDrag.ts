@@ -13,6 +13,7 @@ export function useManagerDrag(enabled:boolean,onError:(error:string)=>void){
   if(!enabled || !isTauri() || !right && event.button!==0)return;
   if(right && dispose.current && rightPointer.current===event.pointerId)return;
   const hit=event.target as HTMLElement;
+  if(hit.closest('.app-messages'))return;
   const body=hit.closest<HTMLElement>('.card-body-editor'),idleBody=body?.dataset.bodyEditing==='false';
   if(!right && (hit.closest('button,input,textarea,select,a,label,summary,[role=separator],[data-card-id],[contenteditable=true],.image-placement,.editable-table,[data-drawing-surface],.note-row,.task-card,.edit-dialog,.action-menu,.modal-backdrop,.menu-backdrop,.canvas-viewport,.editable-title,.proto-note') || !idleBody && hit.closest('.card-regions,.ordinary-document')))return;
   dispose.current?.();

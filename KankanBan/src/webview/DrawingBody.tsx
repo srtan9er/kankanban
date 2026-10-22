@@ -1,3 +1,4 @@
+import {MessageNotice} from './MessageCenter.tsx';
 import {useLayoutEffect,useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {emptyInk,type InkDocument} from '../core/drawing.ts';
 import type {Request} from './controller.ts';
@@ -63,6 +64,6 @@ export function DrawingBody({id,content,images=[],doodle,placeholder,send,prepar
   },undefined,0)}>
    {ink.document.strokes.map(stroke=><polyline key={stroke.id} points={stroke.points.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke={`var(--palette-${stroke.color})`} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round"/>)}
   </svg>
-  {(tableError || ink.error || mode.error) && <span className="doodle-error" role="alert">{tableError || ink.error || mode.error}</span>}
+  <MessageNotice text={tableError || ink.error || mode.error}/>
  </div>;
 }

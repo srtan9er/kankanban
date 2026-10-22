@@ -4,7 +4,7 @@ import {onScrollbar} from './drag-geometry.ts';
 import type {BodyEditPoint} from './body-edit-position.ts';
 type Field='title'|'content';
 export function editFieldAt(target:Element,scope:'note'|'manager'):Field|null{
- if(target.closest('button,a,.image-placement,.body-images,.editable-table,[data-drawing-surface],[data-card-id]'))return null;
+ if(target.closest('.app-messages,button,a,.image-placement,.body-images,.editable-table,[data-drawing-surface],[data-card-id]'))return null;
  if(target.closest(scope==='note'?'.title':'.editable-title'))return 'title';
  if(target.closest('input,textarea,select,[contenteditable=true]'))return null;
  return target.closest(scope==='note'?'.preview':'.ordinary-content')?'content':null;

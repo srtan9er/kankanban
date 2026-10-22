@@ -14,6 +14,7 @@ import {emptyViewState,windowViewFor} from '../src/core/view-state.ts';
 import {Markdown} from '../src/webview/Markdown.tsx';
 import {EditMode} from '../src/webview/edit-mode.ts';
 import {windowAnchor} from '../src/core/window-identity.ts';
+import {postMessage} from '../src/webview/messages.ts';
 import type {Request} from '../src/webview/controller.ts';
 Object.assign(globalThis,{ResizeObserver:class{observe(){}disconnect(){}},requestAnimationFrame:(fn:(time:number)=>void)=>setTimeout(()=>fn(0),0),cancelAnimationFrame:(id:ReturnType<typeof setTimeout>)=>clearTimeout(id)});
 Object.assign(globalThis,{OffscreenCanvas:class{getContext(){return {font:'',measureText:(text:string)=>({width:text.length*8})};}}});
@@ -110,6 +111,16 @@ test('failed persistence keeps the window in editing mode and reports the error'
   assert.ok(f.host.querySelector('[role="alert"]')!.textContent?.includes('save failed'));
   assert.ok(document.querySelector('.ink-pill'));
  }finally{f.c.flush=flush;await f.close();}
+});
+
+test('clicking a notification dismisses it without exiting title editing or dragging the window',async()=>{
+ const f=await mount();try{
+  const title=f.host.querySelector<HTMLInputElement>('.title')!;await act(async()=>title.click());assert.equal(title.readOnly,false);
+  await act(async()=>postMessage({id:'test-info',text:'Information'}));
+  const message=f.host.querySelector<HTMLElement>('[data-message-id=test-info]')!;assert.ok(message);
+  await act(async()=>{message.dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true,button:0}));message.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0}));message.click();});
+  assert.equal(title.readOnly,false);assert.equal(document.activeElement,title);assert.ok(message.classList.contains('is-leaving'));
+ }finally{await f.close();}
 });
 test('creation control uses a geometric SVG; delete is inside the preview and does not enter the card',async()=>{
  const f=await mount();try{

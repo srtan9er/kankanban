@@ -1,3 +1,4 @@
+import {MessageNotice} from './MessageCenter.tsx';
 import {Icon} from './icons/Icon.tsx';
 import {useEffect,useRef,useState} from 'react';
 import {invoke} from '@tauri-apps/api/core';
@@ -101,7 +102,7 @@ export function GitPanel({controller:c,send}: {controller:WorkspaceController;se
   </div>
   {!!conflicts.length&&<section className="git-conflicts"><h3>{uiText('git.conflicts')}</h3>{conflicts.map(f=><div key={f.path}><strong>{f.path}</strong>{button('git.open','openFile',{path:f.path})}<button disabled={busy || worktreeBlocked('resolve')} onClick={()=>resolve(f.path,'ours')}>{uiText('git.ours')}</button><button disabled={busy || worktreeBlocked('resolve')} onClick={()=>resolve(f.path,'theirs')}>{uiText('git.theirs')}</button><button disabled={busy || worktreeBlocked('resolve')} onClick={()=>resolve(f.path,'edited')}>{uiText('git.resolved')}</button></div>)}</section>}
   {status?.merging&&<div className="git-merge-status"><span>{uiText('git.mergeInProgress')}</span>{button('git.continueMerge','continueMerge',{},!!conflicts.length)}<button disabled={busy || worktreeBlocked('abortMerge')} onClick={()=>{if(window.confirm(uiText('git.confirmAbort')))void perform('abortMerge',{confirmed:true});}}>{uiText('git.abortMerge')}</button></div>}
-  {error&&<div role="alert" tabIndex={0} className="git-error">{error}</div>}
-  <footer className="git-statusbar"><span role="status">{progress || status?.root || path}</span><span title={uiText('git.protected')}>{uiText('git.protectedShort')}</span></footer>
+  <MessageNotice text={error || progress} kind={error?'error':'info'}/>
+  <footer className="git-statusbar"><span role="status">{status?.root || path}</span><span title={uiText('git.protected')}>{uiText('git.protectedShort')}</span></footer>
  </div>;
 }

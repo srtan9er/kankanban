@@ -61,7 +61,7 @@ test('each notification expires independently and fades before removal',async co
  }finally{await act(async()=>root.unmount());host.remove();}
 });
 
-test('history feedback is a passive transient notification, with no undo button or next-operation row',async context=>{
+test('history feedback permits an explicit duration and has no extra buttons',async context=>{
  context.mock.timers.enable({apis:['setTimeout','Date']});
  const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
  try{
@@ -72,5 +72,23 @@ test('history feedback is a passive transient notification, with no undo button 
   assert.match(host.querySelector('[role=status]')?.textContent??'',/已撤销.*修改正文.*A/);assert.equal(host.querySelector('button'),null);
   await act(async()=>context.mock.timers.tick(20));assert.ok(host.querySelector('.is-leaving'));
   await act(async()=>context.mock.timers.tick(200));assert.equal(host.querySelector('[role=status]'),null);
+ }finally{await act(async()=>root.unmount());host.remove();}
+});
+
+test('notifications persist by default until the message itself is clicked',async context=>{
+ context.mock.timers.enable({apis:['setTimeout','Date']});
+ const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
+ try{
+  await act(async()=>root.render(createElement(HistoryNotification,{notice:null,manager:true})));
+  const notice={key:'persistent',direction:'undo' as const,entry:{key:'persistent-edit',cardId:'a',kind:'修改正文',title:'A',detail:''}};
+  await act(async()=>root.render(createElement(HistoryNotification,{notice,manager:true})));
+  await act(async()=>context.mock.timers.tick(60_000));
+  assert.ok(host.querySelector('.history-notification:not(.is-leaving)'),'no automatic expiry unless requested');
+  assert.equal(host.querySelector('button'),null,'no separate dismiss button');
+  await act(async()=>(host.querySelector('.history-notification') as HTMLElement).click());
+  await act(async()=>context.mock.timers.tick(200));
+  assert.equal(host.querySelector('.history-notification'),null);
+  await act(async()=>root.render(createElement(HistoryNotification,{notice,manager:true})));
+  assert.equal(host.querySelector('.history-notification'),null,'dismissed unchanged messages stay dismissed');
  }finally{await act(async()=>root.unmount());host.remove();}
 });

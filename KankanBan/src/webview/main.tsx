@@ -12,6 +12,7 @@ import { hydrate, toAsync, type AsyncFsOps } from '../platform/async-fs-ops.ts';
 import { createTauriBackend, currentWindowLabel, isTauri, workspaceRoot } from './tauri-backend.ts';
 import { WorkspaceController } from './controller.ts';
 import { WorkspaceApp } from './WorkspaceApp.tsx';
+import {MessageProvider,MessageNotice} from './MessageCenter.tsx';
 import { connectDesktop } from './desktop.ts';
 import { invoke } from '@tauri-apps/api/core';
 import {tutorialAssetInputs} from '../tutorial/assets.ts';
@@ -33,6 +34,7 @@ if(!document.documentElement.dataset.contextMenuDisabled){
 
 try {const cached=localStorage.getItem('kkb-theme');if(isSkin(cached))document.documentElement.dataset.theme=cached;} catch { /* optional paint cache */ }
 
+let viewRoot:ReturnType<typeof createRoot>|undefined;
 async function boot(): Promise<void> {
   document.title=uiText('app.title');
   document.documentElement.lang='zh-CN';
@@ -86,16 +88,12 @@ async function boot(): Promise<void> {
   else controller.subscribe(() => { if (!controller.busy && !controller.error) {
     try { localStorage.setItem('kkb-preview-data', JSON.stringify(disk.snapshot())); } catch { /* browser quota, never desktop data */ }
   } });
-  createRoot(mount).render(<WorkspaceApp controller={controller} {...(mirror ? { cardId: cardIdFromLabel(label)!, windowId:windowIdFromLabel(label)! } : {})}
+  (viewRoot??=createRoot(mount)).render(<WorkspaceApp controller={controller} {...(mirror ? { cardId: cardIdFromLabel(label)!, windowId:windowIdFromLabel(label)! } : {})}
     {...(desktop ? { request: desktop.request, startDrag: desktop.startDrag, close: desktop.close, switchWorkspace: desktop.switchWorkspace } : {})}
     />);
   if (desktop && !mirror) await desktop.restore();
 }
 void boot().catch(error => {
   const mount = document.getElementById('root')!;
-  mount.replaceChildren();
-  const title = document.createElement('h2'); title.textContent = uiText("webview/main.text001");
-  const detail = document.createElement('p'); detail.textContent = String(error);
-  const retry = document.createElement('button'); retry.textContent = uiText("webview/main.text002"); retry.onclick = () => location.reload();
-  mount.style.cssText = 'padding:24px;overflow:auto'; mount.append(title, detail, retry);
+  (viewRoot??=createRoot(mount)).render(<MessageProvider manager><MessageNotice text={String(error)} detail={uiText('webview/main.text001')} retry={()=>location.reload()}/></MessageProvider>);
 });

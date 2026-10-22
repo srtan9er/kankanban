@@ -1,3 +1,4 @@
+import {MessageNotice} from './MessageCenter.tsx';
 import {Icon,DisclosureIcon} from './icons/Icon.tsx';
 import {useBlockFolds} from './MarkdownBlockFolds.tsx';
 import {prepareEditors} from './drafts.ts';
@@ -267,6 +268,7 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
  useEffect(()=>{
   if(selected===null)return;
   const outside=(event:PointerEvent)=>{
+   if(event.target instanceof Element&&event.target.closest('.app-messages'))return;
    if(event.button===2){
     event.preventDefault();stopGesture.current?.();gesture.current=null;previewGesture.current=null;setPreview(null);setHovered(null);
     // The left release from an interrupted gesture cannot select the object again.
@@ -497,6 +499,6 @@ export function RichImageBody({text,images,id,send:write,prepare,compact=false,s
   {selected!==null && geometry[selected] && !references[selected]?.table?.collapsed && !foldedImages.has(references[selected]!.displayName) && <div className={`image-edit-controls ${references[selected]?.table?'table-edit-controls':''}`} data-image-controls={selected} style={{position:'absolute',left:floating(geometry[selected]!.layout)?geometry[selected]!.x:actual(selected).x,top:floating(geometry[selected]!.layout)?geometry[selected]!.y:actual(selected).y,width:geometry[selected]!.width,height:geometry[selected]!.height,zIndex:1000001,pointerEvents:'none','--image-height':`${geometry[selected]!.height}px`} as CSSProperties}>{editingControls(selected,true)}</div>}
   <ImageHoverHint point={hovered}/>
   <span ref={insertionLine} className="flow-image-caret" hidden aria-hidden="true"/>
-  {error && <div className="image-layout-error" role="alert">{error}</div>}
+  <MessageNotice text={error}/>
  </div>{tableDock && selected!==null && !references[selected]?.table?.collapsed && createPortal(<div className="table-layout-tools">{editingControls(selected)}</div>,tableDock)}</>;
 }

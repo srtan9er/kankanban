@@ -92,6 +92,7 @@ export function useDoodleMode(host:RefObject<HTMLElement|null>,ink:InkController
  useEffect(()=>{
   if(!mode)return;
   const exitClick=(event:MouseEvent)=>{
+   if(event.target instanceof Element&&event.target.closest('.app-messages'))return;
    if(!(event.button===2 || (event.buttons&2)!==0) || !active.current || !(event.target instanceof Element))return;
    const card=host.current?.closest('.proto-note > .card,.workspace-main');
    if(!(card ?? host.current)?.contains(event.target) && !event.target.closest('.viewport-ink-toolbar'))return;

@@ -2,6 +2,7 @@ import {useLayoutEffect,useRef} from 'react';
 import {windowFontScale,wheelFontScale} from '../core/window-font-scale.ts';
 import {registerEditor} from './drafts.ts';
 import {applyWindowScale,clearWindowScale} from './window-scale.ts';
+import {reportPageSize} from './page-message.ts';
 /** The legacy stored font-scale preference now controls one whole-page scale. */
 export function useWindowFontScale(identity:string,saved:unknown,save:(scale:number)=>Promise<unknown>,report:(error:string)=>void):void{
  const latest=useRef({save,report});latest.current={save,report};
@@ -9,8 +10,9 @@ export function useWindowFontScale(identity:string,saved:unknown,save:(scale:num
  useLayoutEffect(()=>{
   const state={scale:windowFontScale(saved),dirty:false,pending:0};runtime.current=state;
   const persist=latest.current.save;
-  let timer:ReturnType<typeof setTimeout>|undefined,flight=Promise.resolve();
-  const apply=()=>{void applyWindowScale(state.scale).catch(error=>latest.current.report(String(error)));};
+  let timer:ReturnType<typeof setTimeout>|undefined,flight=Promise.resolve(),disposed=false,initialized=false;
+  const apply=(notify=false)=>{const scale=state.scale;void applyWindowScale(scale).then(()=>{if(disposed||state.scale!==scale)return;initialized=true;if(notify)reportPageSize(scale);}).catch(error=>latest.current.report(String(error)));};
+  const resize=()=>{if(initialized&&!disposed)reportPageSize(state.scale);};
   const flush=():Promise<void>=>{
    clearTimeout(timer);if(!state.dirty)return Promise.all([flight,applyWindowScale(state.scale)]).then(()=>{});
    const value=state.scale;state.dirty=false;++state.pending;
@@ -20,11 +22,11 @@ export function useWindowFontScale(identity:string,saved:unknown,save:(scale:num
   const wheel=(event:WheelEvent)=>{
    if(!event.ctrlKey)return;event.preventDefault();event.stopImmediatePropagation();
    const next=wheelFontScale(state.scale,event.deltaY,event.deltaMode);if(next===state.scale)return;
-   state.scale=next;state.dirty=true;apply();clearTimeout(timer);timer=setTimeout(()=>{void flush().catch(()=>{});},180);
+   state.scale=next;state.dirty=true;apply(true);clearTimeout(timer);timer=setTimeout(()=>{void flush().catch(()=>{});},180);
   };
   const prepare=(event:Event)=>registerEditor(event,flush());
-  apply();document.addEventListener('wheel',wheel,{capture:true,passive:false});document.addEventListener('kkb:prepare-close',prepare);
-  return()=>{clearTimeout(timer);document.removeEventListener('wheel',wheel,true);document.removeEventListener('kkb:prepare-close',prepare);if(state.dirty){const value=state.scale;void flight.catch(()=>{}).then(()=>persist(value)).catch(error=>latest.current.report(String(error)));}runtime.current=null;clearWindowScale();};
+  apply();window.addEventListener('resize',resize);document.addEventListener('wheel',wheel,{capture:true,passive:false});document.addEventListener('kkb:prepare-close',prepare);
+  return()=>{disposed=true;clearTimeout(timer);window.removeEventListener('resize',resize);document.removeEventListener('wheel',wheel,true);document.removeEventListener('kkb:prepare-close',prepare);if(state.dirty){const value=state.scale;void flight.catch(()=>{}).then(()=>persist(value)).catch(error=>latest.current.report(String(error)));}runtime.current=null;clearWindowScale();};
  },[identity]);
  useLayoutEffect(()=>{const state=runtime.current,next=windowFontScale(saved);if(state&&!state.dirty&&!state.pending&&state.scale!==next){state.scale=next;void applyWindowScale(next).catch(error=>latest.current.report(String(error)));}},[saved]);
 }

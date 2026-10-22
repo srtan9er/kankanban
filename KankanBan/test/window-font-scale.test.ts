@@ -15,6 +15,7 @@ import {createMemoryFs} from '../src/platform/memory-fs-ops.ts';
 import {toAsync} from '../src/platform/async-fs-ops.ts';
 import {openSession,createCard} from '../src/core/workspace.ts';
 import {emptyViewState,readViewState,freshWindow} from '../src/core/view-state.ts';
+import {MESSAGE_EVENT,type MessageInput} from '../src/webview/messages.ts';
 
 test('the window scale changes the entire layout, not a second independent font multiplier',async()=>{
  const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
@@ -29,6 +30,20 @@ test('font wheel accepts both directions and delta modes, clamps and ignores inv
  assert.ok(wheelFontScale(1,-120,0)>1);assert.ok(wheelFontScale(1,120,0)<1);assert.equal(wheelFontScale(.6,120,0),.6);assert.equal(wheelFontScale(2,-120,0),2);
  assert.equal(wheelFontScale(1,-3,1),wheelFontScale(1,-48,0));assert.equal(wheelFontScale(1,NaN,0),1);
  for(const value of [NaN,Infinity,-1,0,3,'1.2',null])assert.equal(windowFontScale(value),1);
+});
+
+test('page feedback is silent on restoration and uses one key for continuous zoom and resize',async()=>{
+ const host=document.createElement('div'),root=createRoot(host),messages:MessageInput[]=[];document.body.append(host);
+ const receive=(event:Event)=>messages.push((event as CustomEvent<MessageInput>).detail);window.addEventListener(MESSAGE_EVENT,receive);
+ function Page(){useWindowFontScale('messages',1,async()=>{},()=>{});return createElement('div');}
+ try{
+  await act(async()=>root.render(createElement(Page)));assert.equal(messages.length,0);
+  for(let n=0;n<3;n++)await act(async()=>host.firstElementChild!.dispatchEvent(new window.WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,deltaY:-120})));
+  assert.ok(messages.length>=1,'wheel scaling reports actual applied scale and viewport dimensions');
+  assert.equal(new Set(messages.map(item=>item.id)).size,1);assert.match(messages.at(-1)!.text,/%.*\d+ × \d+/);
+  await act(async()=>window.dispatchEvent(new window.Event('resize')));
+  assert.equal(messages.at(-1)!.id,messages[0]!.id,'resize updates the same page message');
+ }finally{window.removeEventListener(MESSAGE_EVENT,receive);await act(async()=>root.unmount());host.remove();}
 });
 
 test('separate expansions and manager persist font sizes without content or collaboration changes',async()=>{
