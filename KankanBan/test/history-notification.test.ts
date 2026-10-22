@@ -75,17 +75,17 @@ test('history feedback permits an explicit duration and has no extra buttons',as
  }finally{await act(async()=>root.unmount());host.remove();}
 });
 
-test('notifications persist by default until the message itself is clicked',async context=>{
+test('ordinary notifications fade after three seconds and unchanged history does not replay',async context=>{
  context.mock.timers.enable({apis:['setTimeout','Date']});
  const host=document.createElement('div'),root=createRoot(host);document.body.append(host);
  try{
   await act(async()=>root.render(createElement(HistoryNotification,{notice:null,manager:true})));
   const notice={key:'persistent',direction:'undo' as const,entry:{key:'persistent-edit',cardId:'a',kind:'修改正文',title:'A',detail:''}};
   await act(async()=>root.render(createElement(HistoryNotification,{notice,manager:true})));
-  await act(async()=>context.mock.timers.tick(60_000));
-  assert.ok(host.querySelector('.history-notification:not(.is-leaving)'),'no automatic expiry unless requested');
+  await act(async()=>context.mock.timers.tick(2999));
+  assert.ok(host.querySelector('.history-notification:not(.is-leaving)'));
   assert.equal(host.querySelector('button'),null,'no separate dismiss button');
-  await act(async()=>(host.querySelector('.history-notification') as HTMLElement).click());
+  await act(async()=>context.mock.timers.tick(1));assert.ok(host.querySelector('.is-leaving'));
   await act(async()=>context.mock.timers.tick(200));
   assert.equal(host.querySelector('.history-notification'),null);
   await act(async()=>root.render(createElement(HistoryNotification,{notice,manager:true})));

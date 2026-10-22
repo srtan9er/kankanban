@@ -6,11 +6,13 @@ import {createRoot} from 'react-dom/client';
 import {MessageStore,postMessage} from '../src/webview/messages.ts';
 import {MessageNotice,MessageProvider,MessageCenter} from '../src/webview/MessageCenter.tsx';
 
-test('keyed updates keep position, do not duplicate, and default to no deadline',()=>{
+test('keyed updates keep position, refresh the three-second deadline, and only errors persist',()=>{
  const store=new MessageStore();store.upsert({id:'page',text:'100%'},10);store.upsert({id:'error',text:'disk',kind:'error'},20);
  for(let n=101;n<150;n++)store.upsert({id:'page',text:`${n}%`},n);
  assert.deepEqual(store.snapshot().map(item=>item.id),['error','page']);assert.equal(store.snapshot()[1]?.text,'149%');
- store.advance(1_000_000);assert.equal(store.snapshot().length,2);assert.equal(store.snapshot()[0]?.expiresAt,Infinity);
+ assert.equal(store.snapshot()[1]?.expiresAt,3149);store.advance(3148);assert.equal(store.snapshot()[1]?.exitAt,undefined);
+ store.advance(3149);assert.equal(store.snapshot()[1]?.exitAt,3149);store.advance(3349);assert.equal(store.snapshot().length,1);assert.equal(store.snapshot()[0]?.expiresAt,Infinity);
+ store.upsert({id:'page',text:'150%'},3350);
  store.upsert({id:'third',text:'third'});store.upsert({id:'fourth',text:'fourth'});
  assert.equal(store.snapshot().filter(item=>item.exitAt===undefined).length,3);assert.equal(store.snapshot().filter(item=>item.exitAt!==undefined).length,1);
 });
@@ -65,4 +67,18 @@ test('messages with different heights stack above each other without overlapping
   const offsets=Array.from(host.querySelectorAll<HTMLElement>('.app-message')).map(node=>node.style.getPropertyValue('--message-y'));
   assert.deepEqual(offsets,['0px','36px','122px']);
  }finally{Object.defineProperty(HTMLElement.prototype,'offsetHeight',original);await act(async()=>root.unmount());host.remove();}
+});
+
+test('hidden feedback still expires normal messages, while errors remain until clicked',async context=>{
+ context.mock.timers.enable({apis:['setTimeout','Date']});
+ const host=document.createElement('div'),root=createRoot(host),store=new MessageStore();document.body.append(host);
+ const render=async(hidden:boolean)=>act(async()=>root.render(createElement(MessageCenter,{store,hidden})));
+ try{
+  store.upsert({id:'info',text:'info'});store.upsert({id:'success',text:'saved',kind:'success'});store.upsert({id:'error',text:'failed',kind:'error'});
+  await render(true);assert.equal(host.textContent,'');
+  await act(async()=>context.mock.timers.tick(3000));await act(async()=>context.mock.timers.tick(200));
+  await render(false);assert.equal(host.querySelectorAll('.app-message').length,1);assert.equal(host.querySelector('[role=alert]')?.textContent,'failed');
+  await act(async()=>context.mock.timers.tick(60_000));assert.ok(host.querySelector('[role=alert]'));
+  await act(async()=>(host.querySelector('.app-message') as HTMLElement).click());await act(async()=>context.mock.timers.tick(200));assert.equal(host.textContent,'');
+ }finally{await act(async()=>root.unmount());host.remove();}
 });

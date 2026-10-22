@@ -1,4 +1,5 @@
 import './dom-setup.ts';
+import {postMessage} from '../src/webview/messages.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {act,createElement} from 'react';
@@ -42,6 +43,14 @@ test('settings tab remains highlighted until another manager tab is selected',as
 
 test('collapsed manager keeps the resize handle at the end of its title bar',async()=>{
  const f=await fixture();try{await f.click('.manager-collapse');const grip=f.host.querySelector('.window-resize-handle');assert.ok(grip?.closest('.manager-navigation'));assert.ok(grip?.classList.contains('collapsed-resize-handle'));}finally{await f.close();}
+});
+
+test('manager collapse hides its messages and restores retained errors on expansion',async()=>{
+ const f=await fixture();try{
+  await act(async()=>postMessage({id:'manager-error',text:'failed',kind:'error'}));assert.ok(f.host.querySelector('[role=alert]'));
+  await f.click('.manager-collapse');assert.equal(!!f.host.querySelector('.app-messages'),false);
+  await f.click('.manager-collapse');assert.equal(f.host.querySelector('[role=alert]')?.textContent,'failed');
+ }finally{await f.close();}
 });
 
 test('folded title bars reserve an appended square rather than shifting their existing controls',()=>{

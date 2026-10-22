@@ -3,11 +3,17 @@ import {uiText} from '../i18n/text.ts';
 import {MESSAGE_EVENT,MESSAGE_FADE_MS,MessageStore,type MessageInput,type MessageItem} from './messages.ts';
 
 const Messages=createContext<MessageStore|null>(null);
+const MessageVisibility=createContext<((hidden:boolean)=>void)|null>(null);
+/** Folding hides feedback without pausing expiry or discarding retained errors. */
+export function useMessageVisibility(hidden:boolean){
+ const setHidden=useContext(MessageVisibility);
+ useLayoutEffect(()=>{setHidden?.(hidden);return()=>setHidden?.(false);},[setHidden,hidden]);
+}
 export function useMessages(){const shared=useContext(Messages),[local]=useState(()=>new MessageStore());return {store:shared??local,standalone:!shared};}
-export function MessageProvider({children,manager=false}:{children:ReactNode;manager?:boolean}){
- const [store]=useState(()=>new MessageStore());
+export function MessageProvider({children,manager=false,hidden=false}:{children:ReactNode;manager?:boolean;hidden?:boolean}){
+ const [store]=useState(()=>new MessageStore()),[childHidden,setChildHidden]=useState(false);
  useEffect(()=>{const receive=(event:Event)=>store.upsert((event as CustomEvent<MessageInput>).detail);window.addEventListener(MESSAGE_EVENT,receive);return()=>window.removeEventListener(MESSAGE_EVENT,receive);},[store]);
- return <Messages.Provider value={store}>{children}<MessageCenter store={store} manager={manager}/></Messages.Provider>;
+ return <Messages.Provider value={store}><MessageVisibility.Provider value={setChildHidden}>{children}<MessageCenter store={store} manager={manager} hidden={hidden||childHidden}/></MessageVisibility.Provider></Messages.Provider>;
 }
 /** Existing error/status state feeds one queue; unchanged dismissed errors stay dismissed. */
 export function MessageNotice({id,text,detail,kind='error',retry}:{id?:string;text:string|null|undefined;detail?:string;kind?:MessageInput['kind'];retry?:()=>void|Promise<unknown>}){
@@ -32,7 +38,7 @@ function MessageCard({item,index,store}:{item:MessageItem;index:number;store:Mes
   }}>{item.action.label}</button>}
  </div>;
 }
-export function MessageCenter({store,manager=false}:{store:MessageStore;manager?:boolean}){
+export function MessageCenter({store,manager=false,hidden=false}:{store:MessageStore;manager?:boolean;hidden?:boolean}){
  const shown=useSyncExternalStore(store.subscribe,store.snapshot,store.snapshot),[focused,setFocused]=useState(()=>document.hasFocus());
  const container=useRef<HTMLDivElement>(null);
  useEffect(()=>{const on=()=>setFocused(true),off=()=>setFocused(false);window.addEventListener('focus',on);window.addEventListener('blur',off);return()=>{window.removeEventListener('focus',on);window.removeEventListener('blur',off);};},[]);
@@ -47,7 +53,7 @@ export function MessageCenter({store,manager=false}:{store:MessageStore;manager?
   const place=()=>{let offset=0;for(const child of Array.from(parent.children) as HTMLElement[]){child.style.setProperty('--message-y',`${offset}px`);offset+=child.offsetHeight+6;}};
   place();if(typeof ResizeObserver==='undefined')return;
   const observer=new ResizeObserver(place);for(const child of parent.children)observer.observe(child);return()=>observer.disconnect();
- },[shown,manager,focused]);
- if(!visible.length)return null;
+ },[shown,manager,focused,hidden]);
+ if(hidden||!visible.length)return null;
  return <div ref={container} className="history-notifications app-messages" data-no-window-drag>{visible.map((item,index)=><MessageCard key={item.id} item={item} index={index} store={store}/>)}</div>;
 }

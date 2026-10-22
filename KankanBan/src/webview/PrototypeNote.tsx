@@ -1,4 +1,4 @@
-import {MessageNotice} from './MessageCenter.tsx';
+import {MessageNotice,useMessageVisibility} from './MessageCenter.tsx';
 import {usePressEdit} from './usePressEdit.ts';
 import {AddIcon} from './AddIcon.tsx';
 import {Icon,DisclosureIcon} from './icons/Icon.tsx';
@@ -50,6 +50,7 @@ export function PrototypeNote({ card, viewId=card.id, send, close, children, bre
     finishEdit(field);
   };
   const [collapsed, setCollapsed] = useState(false);
+  useMessageVisibility(collapsed);
   const [pinned, setPinned] = useState(false);
   const pinRevision=useRef(0);
   const [error, setError] = useState('');

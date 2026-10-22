@@ -122,6 +122,17 @@ test('clicking a notification dismisses it without exiting title editing or drag
   assert.equal(title.readOnly,false);assert.equal(document.activeElement,title);assert.ok(message.classList.contains('is-leaving'));
  }finally{await f.close();}
 });
+
+test('a collapsed card hides all notifications and keeps errors for expansion',async()=>{
+ const f=await mount();
+ try{
+  await act(async()=>postMessage({id:'sticky-error',text:'failed',kind:'error'}));assert.ok(f.host.querySelector('.app-message'));
+  await act(async()=>f.host.querySelector<HTMLButtonElement>('.collapse')!.click());assert.equal(!!f.host.querySelector('.app-messages'),false);
+  await act(async()=>postMessage({id:'normal',text:'info'}));assert.equal(!!f.host.querySelector('.app-messages'),false,'new messages are hidden too');
+  await act(async()=>f.host.querySelector<HTMLButtonElement>('.collapse')!.click());
+  assert.equal(f.host.querySelector('[role=alert]')?.textContent,'failed');
+ }finally{await f.close();}
+});
 test('creation control uses a geometric SVG; delete is inside the preview and does not enter the card',async()=>{
  const f=await mount();try{
   assert.ok(f.host.querySelector('.floating-add-card > svg.add-icon'));
