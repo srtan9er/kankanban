@@ -136,10 +136,10 @@ export async function connectDesktopDrag({controller:c,label,window:w,windows,re
         })().catch(error=>{motionStopped=true;errorHandler(String(error));void windowDrag?.cancel().catch(error=>errorHandler(String(error)));}).finally(()=>{if(!motionStopped)scheduleMotion();});
       });
     };
-    const send = async (phase: 'move' | 'drop' | 'cancel'): Promise<void> => {
+    const send = async (phase: 'move' | 'drop' | 'cancel',releasedCursor?:{x:number;y:number}): Promise<void> => {
       if(cancelled && phase!=='cancel')return;
       const initial = movingWindow && phase!=='cancel' ? await motionOrigin() : origin ? await origin : null;
-      const cursor = await cursorPosition();
+      const cursor = releasedCursor ?? await cursorPosition();
       if(phase!=='cancel' && (cancelled || !current()))return;
       const position = initial ? { x: initial[1].x + cursor.x - initial[0].x, y: initial[1].y + cursor.y - initial[0].y } : null;
       clearHints();
@@ -215,7 +215,15 @@ export async function connectDesktopDrag({controller:c,label,window:w,windows,re
       if(fixed)void w.outerPosition().then(position=>{if(current())positionSync.resetOrigin(position);}).finally(()=>{if(current())dragState.fixed=false;}).catch(error=>errorHandler(String(error)));
       document.documentElement.classList.remove('card-dragging');void emit(`${CHANNEL}:canvas-end`,{});
     };
-    const up = (): void => { if(ended)return;cleanup(); if (started) swallowDragClick(); if (started && !cancelled) ending=Promise.all([chain,motion]).then(() => send('drop')).catch(async error => {errorHandler(String(error));await windowDrag?.cancel().catch(reason=>errorHandler(String(reason)));}).finally(finish); };
+    const up = (): void => {
+      if(ended)return;cleanup();if(started)swallowDragClick();
+      if(started && !cancelled){
+        // Freeze a card's drop point now, before queued cross-window probes finish.
+        // Window chains still sample after native begin, which establishes their origin.
+        const releasedCursor=movingWindow?undefined:cursorPosition();
+        ending=Promise.all([chain,motion,releasedCursor]).then(([, ,cursor])=>send('drop',cursor)).catch(async error=>{errorHandler(String(error));await windowDrag?.cancel().catch(reason=>errorHandler(String(reason)));}).finally(finish);
+      }
+    };
     const cancel = (): void => { if(ended)return;cancelled = true; cleanup(); if (started) ending=Promise.all([chain,motion]).then(() => send('cancel')).catch(error => errorHandler(String(error))).finally(finish); };
     stopActiveDrag=()=>{cancelled=true;cleanup();return Promise.all([chain,motion,ending]).then(async()=>{await windowDrag?.cancel();if(current())dragState.fixed=false;});};
     const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') cancel(); };

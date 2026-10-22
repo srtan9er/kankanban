@@ -16,8 +16,8 @@ export function useFixedCanvasDrag(enabled:boolean,bindings:CanvasDragBindings,s
   const gesture=canvasGesture(event.button,event.buttons);
   if(active.current===gesture)return;
   const mode=bindings[gesture];
-  // A single-button drag of a child still moves that child.
-  if(gesture!=='combined' && mode!=='pan' && (event.target as HTMLElement).closest('[data-card-id]'))return;
+  // Only the left button moves a child; right/middle/chord keep the canvas binding.
+  if(gesture==='left' && mode!=='pan' && (event.target as HTMLElement).closest('[data-card-id]'))return;
   event.preventDefault();event.stopPropagation();start(event,mode);
   if(mode==='pan'){
    // A busy rebase can decline the start. Retry held middle/chord moves until accepted.

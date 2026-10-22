@@ -95,7 +95,7 @@ export function CanvasViewport({parent,entries,visibleIds,renderCard,onCommit,on
   camera.settle();if(wheel.current!==null)cancelAnimationFrame(wheel.current);wheel.current=null;wheelInput.current=null;
   const target=event.target as HTMLElement,card=target.closest<HTMLElement>('.canvas-card');if(target.closest('button'))return false;
   const pan=(!card||event.button!==0)&&dragBindings[canvasGesture(event.button,event.buttons)]==='pan';if(!editable&&!pan)return false;
-  if(!pan&&(![0,2].includes(event.button)||!card))return false;
+  if(!pan&&(event.button!==0||right||!card))return false;
   const pick=canvasPick(target,event.clientX,event.clientY),id=card?.dataset.canvasCard;if(!pan&&(!pick||!id))return false;
   if(pan||!nativeDrag){event.preventDefault();event.stopPropagation();}cleanup.current?.();
   const handle=viewport.current!,pointerId=event.pointerId,start={x:event.clientX,y:event.clientY},origin={...scene.camera};let moved=false,ended=false,last=event.nativeEvent,stop=()=>{};

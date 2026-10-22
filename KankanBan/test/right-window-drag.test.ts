@@ -61,3 +61,10 @@ test('canvas right gesture retains its configured action even when it starts in 
   await act(async()=>f.host.querySelector<HTMLInputElement>('.title')!.click());await act(async()=>pointer(f.host.querySelector('.title')!,'pointerdown'));assert.deepEqual(f.drags,[{button:2,mode:'window-fixed'}]);assert.equal(f.host.querySelector<HTMLInputElement>('.title')!.readOnly,true);
  }finally{await f.close();}
 });
+
+for(const action of ['window-fixed','window-desktop','pan'] as const)test(`canvas right press over a child selects ${action} instead of dragging the child`,async()=>{
+ const f=await fixture({left:'window-fixed',right:action,combined:'pan'});try{
+  await act(async()=>pointer(f.host.querySelector('[data-card-id]')!,'pointerdown'));
+  assert.deepEqual(f.drags,[{button:2,mode:action}]);
+ }finally{await f.close();}
+});
