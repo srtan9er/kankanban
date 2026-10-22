@@ -11,6 +11,8 @@
 | `registry.ts` | 清单、接口版本、统一生命周期、状态与事件订阅 |
 | `git/tutorial.ts` | Git 自带的教学卡片结构；正文仍从多语言表读取 |
 | `desktop-service.ts` | 所有桌面服务共用的请求与任务适配器 |
+| `service-factory.ts` | 为同一扩展主机创建本地服务或原生服务 |
+| `minesweeper/` | 扫雷规则、可恢复棋局、本地服务与自带教学 |
 | `../webview/ExtensionManager.tsx` | 安装状态、启停、配置、卸载入口 |
 | `../webview/ExtensionWindow.tsx` | 复用普通卡片的无边框窗口外壳 |
 | `../webview/extension-views.tsx` | ID 到功能界面的登记表 |
@@ -21,7 +23,7 @@
 
 1. 在 `../i18n/zh-CN.json` 添加名称、介绍、按钮、错误等文本。所有程序文案遵守该目录的 README。
 2. 用 `ExtensionManifest` 声明稳定 ID、实现版本、`apiVersion: EXTENSION_API_VERSION`、名称键、介绍键、能力标识及必需的 `tutorial`，并加入 `AVAILABLE_EXTENSIONS`。
-3. 服务实现 `ExtensionService` 的全部方法。应用通过 `ExtensionHost` 调用，不在管理器里为服务新增专用启停流程。原生服务复用 `DesktopExtensionService`；在 Rust `provider` 登记执行器和配置校验，不把业务判断写进通用任务调度。
+3. 服务实现 `ExtensionService` 的全部方法。应用通过 `ExtensionHost` 调用，不在管理器里为服务新增专用启停流程。原生服务复用 `DesktopExtensionService`；在 Rust `provider` 登记执行器和配置校验，不把业务判断写进通用任务调度。本地纯计算服务在 `service-factory.ts` 登记，同样由主窗口执行，不需要启动原生后台任务。
 4. 实现接受 `ExtensionViewProps` 的 React 组件，在 `extension-views.tsx` 登记。组件通过 `send` 请求主窗口执行，不能绕过唯一写入者修改卡片存档。
 5. 添加另一服务的生命周期测试，以及功能的失败路径、配置持久化和多窗口测试。`test/extensions.test.ts` 中的 `sample` 服务是最小可运行接口示例。
 
@@ -77,6 +79,16 @@ export function sampleService(): ExtensionService {
 - 主窗口退出或切换工作区时，尚有任务则暂时拒绝，避免丢失正在执行的操作归属与结果。
 
 偏好保存在工作区的视图配置 `extensions[id]` 中：`{installed, enabled, config}`。不把凭据、完整差异或图片写进配置。Git 配置当前只接受可访问的 `root` 文件夹，可用 `{}` 恢复当前工作区路径。
+
+### 本地扩展：扫雷
+
+扫雷是第二个内置提供者，也用同一个登记、启停、配置、调用、订阅与卸载接口。服务实现可选的 `serialize(): Record<string, unknown>`，返回有界的纯数据；主窗口在初始化、配置和动作完成后，将其通过现有保存层存入该扩展的 `config`，并随工作区快照同步各窗口。服务和 React 界面不能自行写文件或 localStorage。
+
+扫雷棋局保存在 `.kkb/view-state.json` 的 `extensions.minesweeper.config.game`。配置为 `{}` 时开始新的初级棋局，也可用 `{"difficulty":"medium"}` 或 `{"difficulty":"hard"}` 开始对应难度；原始 `game` 只用于恢复存档，必须通过完整校验。状态包含版本、棋局 ID、难度、随机种子、雷区、已翻格、旗和胜负。首击前不布雷，第一次翻开时排除自身与周围八格，再按种子洗牌布雷；展开采用有界队列。
+
+`extension-invoke` 的 ID 为 `minesweeper`，方法为 `reveal`、`flag`、`chord`、`new-game` 或只读的 `state`。修改请求必须带当前 `gameId`；格子下标为 `index`，从 0 按行递增。`new-game` 带 `difficulty`。过时窗口不能对另一局重放动作。本地结果直接返回，不伪造 `jobId`，也不进入原生任务保护；关窗、退出和切换工作区不会被空的游戏任务挡住。每步棋局通过核心保存，不进入卡片树事件、卡片撤销或 AI 协作摘要。
+
+需要右键等独立手势的扩展，可给精确的交互区域加 `data-extension-interactive="true"`，并自行接管其中的指针事件。普通卡片外壳会把该区域的右键留给扩展；区域外仍保持普通窗口拖动。扫雷只对棋盘使用此边界，避免插旗变成拖窗口。
 
 ## Git 的额外边界
 

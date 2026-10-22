@@ -4,6 +4,8 @@ const glyph=(drawing:ReactNode,viewBox='0 0 24 24')=>({drawing,viewBox});
 
 /** Static interface artwork only; document drawings and commit graphs are data. */
 export const glyphs={
+ flag:glyph(<path d="M5 21V3m0 0h7l2 3h6v10h-7l-2-3H5"/>),
+ mine:glyph(<><circle cx="12" cy="12" r="5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></>),
  undo:glyph(<path d="M9 5 3 11l6 6M3 11h11a7 7 0 0 1 7 7"/>),
  chevronUp:glyph(<path d="m7 14.5 5-5 5 5" strokeLinejoin="miter"/>),
  chevronDown:glyph(<path d="m7 9.5 5 5 5-5" strokeLinejoin="miter"/>),

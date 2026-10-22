@@ -30,6 +30,7 @@ import {Icon, DisclosureIcon, type IconName} from './icons/Icon.tsx';
 | 图片／表格排版 | `layoutInline`、`layoutFloat`、`layoutOverlay`、`layoutUnderlay`、`layerUp`、`layerDown` |
 | 表格结构 | `mergeCells`、`splitCells`、`addRow`、`addColumn` |
 | Git | `gitRepo`、`gitBranch`、`gitSync`、`gitGraph`、`file`、`compare` |
+| 扫雷 | `flag`（插旗）、`mine`（地雷） |
 
 `IconName` 从注册表键自动推导，名称错误会在类型检查时报错。`AddIcon` 和 `GitIcon` 为现有调用保留的兼容入口，绘制仍委托给本库。原有字符操作图标也已迁入，包括关闭、置顶、分享、新建、搜索、返回和确认。文字截断的省略号、路径分隔符与正文标点仍是文字，不改用户内容或绘图数据。
 

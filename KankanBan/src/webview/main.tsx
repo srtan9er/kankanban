@@ -85,9 +85,9 @@ async function boot(): Promise<void> {
   applyTheme();controller.subscribe(applyTheme);
   let desktop: Awaited<ReturnType<typeof connectDesktop>> | undefined;
   if (native) desktop = await connectDesktop(controller, label);
-  else controller.subscribe(() => { if (!controller.busy && !controller.error) {
+  else {await controller.attachExtensions();controller.subscribe(() => { if (!controller.busy && !controller.error) {
     try { localStorage.setItem('kkb-preview-data', JSON.stringify(disk.snapshot())); } catch { /* browser quota, never desktop data */ }
-  } });
+  } });}
   (viewRoot??=createRoot(mount)).render(<WorkspaceApp controller={controller} {...(mirror ? { cardId: cardIdFromLabel(label)!, windowId:windowIdFromLabel(label)! } : {})}
     {...(desktop ? { request: desktop.request, startDrag: desktop.startDrag, close: desktop.close, switchWorkspace: desktop.switchWorkspace } : {})}
     />);

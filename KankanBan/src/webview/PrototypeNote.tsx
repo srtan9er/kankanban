@@ -123,6 +123,7 @@ export function PrototypeNote({ card, viewId=card.id, send, close, children, bre
   const rightPointer=useRef<number|null>(null);
   useEffect(()=>{const reset=()=>{rightPointer.current=null;};window.addEventListener('blur',reset);return()=>window.removeEventListener('blur',reset);},[]);
   const rightWindowDrag=(event:ReactPointerEvent):void=>{
+    if(extension&&(event.target as Element).closest('[data-extension-interactive]'))return;
     if((event.target as Element).closest('.app-messages') || canvas || event.button!==2 && !(event.buttons&2) || rightPointer.current===event.pointerId)return;
     rightPointer.current=event.pointerId;event.preventDefault();event.stopPropagation();flush();startDrag?.(card.id,event,'window-desktop');
   };

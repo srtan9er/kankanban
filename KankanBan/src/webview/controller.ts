@@ -27,7 +27,8 @@ import {windowAnchor} from '../core/window-identity.ts';
 import {freshWindow} from '../core/view-state.ts';
 import {WindowPositions} from './window-events.ts';
 import {navigationTarget} from './navigation.ts';
-import {ExtensionHost,AVAILABLE_EXTENSIONS,extensionId,extensionAvailable} from '../extensions/registry.ts';
+import {ExtensionHost,AVAILABLE_EXTENSIONS,extensionId,extensionAvailable,type ExtensionService} from '../extensions/registry.ts';
+import {createExtensionService} from '../extensions/service-factory.ts';
 import {DesktopExtensionService,type ExtensionTransport} from '../extensions/desktop-service.ts';
 import { windowCards } from '../core/windows.ts';
 import type { BufferedFs } from '../platform/buffered-fs-ops.ts';
@@ -47,7 +48,7 @@ export class WorkspaceController {
   private pendingFeedback:(()=>void)|null=null;
   private completeFeedback():void{const complete=this.pendingFeedback;this.pendingFeedback=null;complete?.();}
   readonly extensions=new ExtensionHost();
-  private extensionServices=new Map<string,DesktopExtensionService>();
+  private extensionServices=new Map<string,ExtensionService>();
   private extensionTransport:ExtensionTransport|undefined;
   private extensionStarting=false;
   private earlyExtensionResults=new Map<number,Record<string,unknown>>();
@@ -62,16 +63,22 @@ export class WorkspaceController {
     await this.queue;
     await Promise.all([...this.extensionJobs.keys()].map(jobId=>this.queryExtensionJob(jobId)));
   }
-  async attachExtensions(transport:ExtensionTransport):Promise<void>{
+  async attachExtensions(transport?:ExtensionTransport):Promise<void>{
     this.extensionTransport=transport;
+    let localState=false;
     for(const manifest of AVAILABLE_EXTENSIONS){
       const preference=this.view.extensions?.[manifest.id];if(preference?.installed===false)continue;
-      const service=new DesktopExtensionService(manifest.id,transport);this.extensionServices.set(manifest.id,service);this.extensions.register(manifest,service);
-      try{await this.extensions.initialize(manifest.id,preference?.config ?? {root:this.session.root});if(preference?.enabled!==false)await this.extensions.enable(manifest.id);}catch(error){this.error=String(error);}
+      const service=createExtensionService(manifest.id,transport);if(!service)continue;
+      this.extensionServices.set(manifest.id,service);this.extensions.register(manifest,service);
+      try{
+        await this.extensions.initialize(manifest.id,preference?.config ?? {root:this.session.root});if(preference?.enabled!==false)await this.extensions.enable(manifest.id);
+        if(service.serialize){this.view={...this.view,extensions:{...this.view.extensions,[manifest.id]:{installed:true,enabled:preference?.enabled!==false,config:service.serialize()}}};localState=true;}
+      }catch(error){this.error=String(error);}
     }
+    if(localState){writeViewState(this.session.root,this.view,this.buffer.ops);await this.buffer.flushTo(this.backend);this.changed();}
   }
   async completeExtension(jobId:number,reply:Record<string,unknown>):Promise<void>{
-    const job=this.extensionJobs.get(jobId);if(!job){if(this.extensionStarting && this.earlyExtensionResults.size<64)this.earlyExtensionResults.set(jobId,reply);return;}this.extensionJobs.delete(jobId);this.extensionServices.get(job.id)?.complete(reply);this.extensions.publish({id:job.id,kind:'result',requestId:String(jobId),value:reply});this.changed();
+    const job=this.extensionJobs.get(jobId);if(!job){if(this.extensionStarting && this.earlyExtensionResults.size<64)this.earlyExtensionResults.set(jobId,reply);return;}this.extensionJobs.delete(jobId);const service=this.extensionServices.get(job.id);if(service instanceof DesktopExtensionService)service.complete(reply);this.extensions.publish({id:job.id,kind:'result',requestId:String(jobId),value:reply});this.changed();
     if(!['status','graph','diff','compare','commitDetail','openFile'].includes(job.method))await this.execute({kind:'extension-result',id:job.id,method:job.method,jobId,actor:job.actor,result:{repository:job.repository,arguments:job.arguments,state:reply.state,error:reply.error}});
   }
   readonly windowPositions=new WindowPositions();
@@ -168,20 +175,25 @@ export class WorkspaceController {
       if(previousLayouts)for(const view of Object.values(this.view.windows))if(view.childArea&&!this.session.state.cards.get(view.focusId)?.layoutSizes&&!legacyAreas.has(view.focusId))legacyAreas.set(view.focusId,view.childArea);
 
       if(request.kind==='extension-control'){
-        if(!this.extensionTransport)throw new Error(uiText('extensions.noDesktop'));
         const id=request.id,old=this.view.extensions?.[id] ?? {installed:true,enabled:true,config:{root:this.session.root}};
         let next={...old};
-        if(request.method==='install'){const manifest=AVAILABLE_EXTENSIONS.find(e=>e.id===id);if(!manifest)throw new Error(uiText('extensions.missing'));const service=new DesktopExtensionService(id,this.extensionTransport);this.extensions.register(manifest,service);this.extensionServices.set(id,service);await this.extensions.initialize(id,old.config);await this.extensions.enable(id);next={...old,installed:true,enabled:true};}
+        if(request.method==='install'){const manifest=AVAILABLE_EXTENSIONS.find(e=>e.id===id);if(!manifest)throw new Error(uiText('extensions.missing'));const service=createExtensionService(id,this.extensionTransport);if(!service)throw new Error(uiText('extensions.noDesktop'));this.extensions.register(manifest,service);this.extensionServices.set(id,service);await this.extensions.initialize(id,old.config);await this.extensions.enable(id);next={...old,installed:true,enabled:true};}
         else if(request.method==='enable'){await this.extensions.enable(id);next.enabled=true;}
         else if(request.method==='disable'){await this.extensions.disable(id);next.enabled=false;}
         else if(request.method==='uninstall'){await this.extensions.uninstall(id);this.extensionServices.delete(id);next={...old,enabled:false,installed:false};}
         else if(request.method==='configure'){await this.extensions.configure(id,request.config ?? {});next.config=request.config ?? {};if(old.enabled)await this.extensions.enable(id);}
         else throw new Error(uiText('extensions.invalid'));
+        const service=this.extensionServices.get(id);if(service?.serialize)next.config=service.serialize();
         this.view={...this.view,extensions:{...this.view.extensions,[id]:next}};
       }else if(request.kind==='extension-invoke'){
-        if(!this.extensionTransport)throw new Error(uiText('extensions.noDesktop'));
-        this.extensionStarting=true;let value:unknown;try{value=await this.extensions.invoke(request.id,request.method,request.args);}finally{this.extensionStarting=false;}this.extensionJobs.set((value as {jobId:number}).jobId,{actor,method:request.method,id:request.id,repository:String((this.extensionServices.get(request.id)?.status() as Record<string,unknown>)?.root ?? ''),arguments:compactChange(Object.fromEntries(Object.entries(request.args).filter(([key])=>['paths','ref','name','message','remote','side','confirmed'].includes(key))))});result={toolResult:value};
-        const jobId=(value as {jobId:number}).jobId,early=this.earlyExtensionResults.get(jobId);this.earlyExtensionResults.clear();if(early)void this.completeExtension(jobId,early).catch(error=>{this.error=String(error);this.changed();});
+        const service=this.extensionServices.get(request.id);
+        if(service instanceof DesktopExtensionService){
+          this.extensionStarting=true;let value:unknown;try{value=await this.extensions.invoke(request.id,request.method,request.args);}finally{this.extensionStarting=false;}this.extensionJobs.set((value as {jobId:number}).jobId,{actor,method:request.method,id:request.id,repository:String((service.status() as Record<string,unknown>)?.root ?? ''),arguments:compactChange(Object.fromEntries(Object.entries(request.args).filter(([key])=>['paths','ref','name','message','remote','side','confirmed'].includes(key))))});result={toolResult:value};
+          const jobId=(value as {jobId:number}).jobId,early=this.earlyExtensionResults.get(jobId);this.earlyExtensionResults.clear();if(early)void this.completeExtension(jobId,early).catch(error=>{this.error=String(error);this.changed();});
+        }else{
+          result={toolResult:await this.extensions.invoke(request.id,request.method,request.args)};
+          if(service?.serialize){const old=this.view.extensions?.[request.id] ?? {installed:true,enabled:true,config:{}};this.view={...this.view,extensions:{...this.view.extensions,[request.id]:{...old,config:service.serialize()}}};}
+        }
       }else if(request.kind==='extension-result'){
         actor=validateActor(request.actor);this.session.actor=actor;
       }else if(request.kind==='mcp'){

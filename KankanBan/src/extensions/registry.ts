@@ -1,6 +1,7 @@
 import {uiText,type TextKey} from '../i18n/text.ts';
 import {validExtensionTutorial,type ExtensionTutorial} from '../core/tutorial-schema.ts';
 import {gitTutorial} from './git/tutorial.ts';
+import {minesweeperTutorial} from './minesweeper/tutorial.ts';
 export const EXTENSION_API_VERSION=2;
 export type ExtensionConfig={installed:boolean;enabled:boolean;config:Record<string,unknown>};
 export type ExtensionManifest={id:string;version:string;apiVersion:number;nameKey:TextKey;descriptionKey:TextKey;capabilities:readonly string[];tutorial:ExtensionTutorial};
@@ -11,6 +12,8 @@ export interface ExtensionService {
  configure(config:Record<string,unknown>):Promise<void>;
  invoke(method:string,args:Record<string,unknown>):Promise<unknown>;
  status():unknown;
+ /** Optional bounded state, saved by the core writer with the extension config. */
+ serialize?():Record<string,unknown>;
 }
 export class ExtensionHost {
  private entries=new Map<string,{manifest:ExtensionManifest;service:ExtensionService;enabled:boolean}>();
@@ -34,7 +37,8 @@ export class ExtensionHost {
  async invoke(id:string,method:string,args:Record<string,unknown>={}){const e=this.entry(id);if(!e.enabled)throw new Error(uiText('extensions.notEnabled'));const result=await e.service.invoke(method,args);this.publish({id,kind:'result',value:result});return result;}
 }
 export const GIT_EXTENSION:ExtensionManifest={id:'git',version:'0.2.0',apiVersion:EXTENSION_API_VERSION,nameKey:'extensions.git',descriptionKey:'extensions.gitDescription',capabilities:['project-git'],tutorial:gitTutorial};
-export const AVAILABLE_EXTENSIONS:readonly ExtensionManifest[]=[GIT_EXTENSION];
+export const MINESWEEPER_EXTENSION:ExtensionManifest={id:'minesweeper',version:'0.1.0',apiVersion:EXTENSION_API_VERSION,nameKey:'minesweeper.title',descriptionKey:'minesweeper.description',capabilities:['local-game'],tutorial:minesweeperTutorial};
+export const AVAILABLE_EXTENSIONS:readonly ExtensionManifest[]=[GIT_EXTENSION,MINESWEEPER_EXTENSION];
 export const extensionAnchor=(id:string)=>`ext-${id}`;
 export const extensionId=(anchor:string)=>anchor.startsWith('ext-')?anchor.slice(4):null;
 export function extensionAvailable(anchor:string,preferences?:Record<string,ExtensionConfig>):boolean{

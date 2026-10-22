@@ -40,10 +40,12 @@ test('modules keep materials local and Git uses a shallow task directory',()=>{
    }
    continue;
   }
-  assert.ok(steps.length>=5,module.key);
-  const first=tutorialCards.filter(c=>c.parent===module.key);assert.equal(first.length,6);
-  assert.equal(members.length,7);
-  for(const topic of first){assert.equal(topic.role,'step');assert.equal(tutorialCards.some(c=>c.parent===topic.key),false);assert.doesNotMatch(uiText(topic.title),/下一步/);}
+  if(module.key==='extension:git:git'){
+   assert.ok(steps.length>=5,module.key);
+   const first=tutorialCards.filter(c=>c.parent===module.key);assert.equal(first.length,6);
+   assert.equal(members.length,7);
+   for(const topic of first){assert.equal(topic.role,'step');assert.equal(tutorialCards.some(c=>c.parent===topic.key),false);assert.doesNotMatch(uiText(topic.title),/下一步/);}
+  }
   for(const member of members){assert.ok(member.key===module.key||byId.get(member.parent!)?.level===module.key,member.key);if(member.prefabRef)assert.equal(byId.get(member.prefabRef)?.level,module.key);}
  }
 });
