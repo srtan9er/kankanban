@@ -1,4 +1,4 @@
-import {uiText} from '../../i18n/text.ts';
+import {uiText} from './text.ts';
 
 export const DIFFICULTIES={easy:{width:9,height:9,mines:10},medium:{width:16,height:16,mines:40},hard:{width:30,height:16,mines:99}} as const;
 export type Difficulty=keyof typeof DIFFICULTIES;
@@ -6,7 +6,7 @@ export type MineGame={version:1;id:string;difficulty:Difficulty;width:number;hei
 export type MineAction='reveal'|'flag'|'chord';
 export const isDifficulty=(value:unknown):value is Difficulty=>typeof value==='string'&&Object.hasOwn(DIFFICULTIES,value);
 const integer=(value:unknown,min:number,max:number):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=min&&value<=max;
-const invalid=()=>new Error(uiText('minesweeper.invalidGame'));
+const invalid=()=>new Error(uiText('extension/minesweeper.invalidGame'));
 
 export function newGame(difficulty:Difficulty='easy',seed=crypto.getRandomValues(new Uint32Array(1))[0]!):MineGame{
  if(!isDifficulty(difficulty)||!integer(seed,0,0xffffffff))throw invalid();
@@ -49,7 +49,7 @@ function layMines(game:MineGame,first:number):number[]{
 
 /** One input produces one immutable turn; flood fill uses a bounded work queue. */
 export function play(game:MineGame,action:MineAction,index:number):MineGame{
- if(!integer(index,0,game.width*game.height-1)||!['reveal','flag','chord'].includes(action))throw new Error(uiText('minesweeper.invalidAction'));
+ if(!integer(index,0,game.width*game.height-1)||!['reveal','flag','chord'].includes(action))throw new Error(uiText('extension/minesweeper.invalidAction'));
  if(game.phase==='won'||game.phase==='lost')return game;
  if(action==='flag'){
   if(game.revealed.includes(index))return game;

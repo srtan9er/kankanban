@@ -7,56 +7,56 @@ export const gitTutorial:ExtensionTutorial={
     {
       "key": "git",
       "parent": null,
-      "title": "tutorial.gitTitle",
-      "content": "tutorial.gitBody",
+      "title": "extension/git.tutorial_gitTitle",
+      "content": "extension/git.tutorial_gitBody",
       "role": "level",
       "level": "git"
     },
     {
       "key": "git_01",
       "parent": "git",
-      "title": "tutorial.git_01Title",
-      "content": "tutorial.git_01Body",
+      "title": "extension/git.tutorial_git_01Title",
+      "content": "extension/git.tutorial_git_01Body",
       "role": "step",
       "level": "git"
     },
     {
       "key": "git_02",
       "parent": "git",
-      "title": "tutorial.git_02Title",
-      "content": "tutorial.git_02Body",
+      "title": "extension/git.tutorial_git_02Title",
+      "content": "extension/git.tutorial_git_02Body",
       "role": "step",
       "level": "git"
     },
     {
       "key": "git_03",
       "parent": "git",
-      "title": "tutorial.git_03Title",
-      "content": "tutorial.git_03Body",
+      "title": "extension/git.tutorial_git_03Title",
+      "content": "extension/git.tutorial_git_03Body",
       "role": "step",
       "level": "git"
     },
     {
       "key": "git_04",
       "parent": "git",
-      "title": "tutorial.git_04Title",
-      "content": "tutorial.git_04Body",
+      "title": "extension/git.tutorial_git_04Title",
+      "content": "extension/git.tutorial_git_04Body",
       "role": "step",
       "level": "git"
     },
     {
       "key": "git_05",
       "parent": "git",
-      "title": "tutorial.git_05Title",
-      "content": "tutorial.git_05Body",
+      "title": "extension/git.tutorial_git_05Title",
+      "content": "extension/git.tutorial_git_05Body",
       "role": "step",
       "level": "git"
     },
     {
       "key": "git_06",
       "parent": "git",
-      "title": "tutorial.git_06Title",
-      "content": "tutorial.git_06Body",
+      "title": "extension/git.tutorial_git_06Title",
+      "content": "extension/git.tutorial_git_06Body",
       "role": "step",
       "level": "git"
     }

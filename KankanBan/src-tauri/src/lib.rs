@@ -19,6 +19,7 @@ use std::sync::Mutex;
 
 use tauri::{Manager, Emitter};
 mod i18n;
+mod i18n_core;
 mod automation;
 mod desktop;
 mod snap;
@@ -35,8 +36,8 @@ mod mcp_config;
 mod themes;
 mod capture;
 mod image_assets;
-mod git_ops;
 mod extension_service;
+mod extensions;
 
 fn path_of(raw: &str) -> PathBuf {
     PathBuf::from(raw)

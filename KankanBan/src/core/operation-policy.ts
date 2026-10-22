@@ -1,5 +1,5 @@
 /** Private view preferences have a persistence path, but no collaboration meaning. */
-const PRIVATE_OPERATIONS=new Set(['canvas-view','view','window-state','window','close-all','theme','skin','appearance','window-snap-distance','interaction','signature','share-export','open_card_window','close_card_window','canvas-rebase','extension-control','extension-invoke','extension-job']);
+const PRIVATE_OPERATIONS=new Set(['canvas-view','view','window-state','window','close-all','theme','skin','appearance','window-snap-distance','interaction','signature','share-export','open_card_window','close_card_window','canvas-rebase','extension-state','extension-control','extension-invoke','extension-job']);
 export function collaborationRelevant(operation:string,details?:unknown):boolean{
  if(PRIVATE_OPERATIONS.has(operation)||operation==='markdown-editor-options'||operation==='window-font-scale')return false;
  const data=details as {path?:unknown;request?:{path?:unknown};undone?:{type?:string;path?:string}[]}|undefined;

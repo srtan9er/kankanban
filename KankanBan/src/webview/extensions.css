@@ -1,0 +1,3 @@
+#root .proto-note.extension-note .note-children{overflow:hidden;padding:0;min-height:0;max-height:none;display:flex;flex:1;resize:none;border-top:1px solid var(--line)}
+.extension-list{padding:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}.extension-list .task-card{width:var(--card-min-width);min-height:var(--card-min-height);display:flex;flex-direction:column;gap:8px}.extension-controls{display:flex;flex-wrap:wrap;gap:5px}.extension-controls button{font:inherit;font-size:11px;cursor:pointer}.extension-list small{color:var(--muted)}
+.extension-list textarea{width:100%;min-height:80px;font:11px var(--md-mono-family,var(--kkb-mono-family));border:1px solid var(--palette-card-border);color:var(--text);background:var(--surface);resize:vertical}

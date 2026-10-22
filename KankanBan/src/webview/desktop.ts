@@ -42,9 +42,9 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
   let errorHandler = (message: string): void => { c.error = message; c.accept(c.snapshot()); };
   const request = async (action: Request | null,beforeExecute?:()=>Promise<void>): Promise<{ createdId?: string;createdWindowId?:string;toolResult?:unknown }> => {
     if (main) {
-      if((closing || switching) && action?.kind==='extension-invoke')throw new Error(uiText('extensions.busy'));
+      if((closing || switching) && ['extension-invoke','extension-card','extension-state','extension-control'].includes(action?.kind??''))throw new Error(uiText('extensions.busy'));
       if(action?.kind==='extension-job')return c.execute(action);
-      if (action && ((action.kind === 'mcp' && !READ_ONLY_MCP_TOOLS.has(action.tool)) || ['images-import','images-update','share-export','share-import'].includes(action.kind) || action.kind === 'tutorial' || action.kind === 'close-all' || action.kind === 'float' || action.kind === 'move' || action.kind === 'canvas-drop' || action.kind === 'delete' || action.kind === 'prefab-sync' || action.kind === 'undo' || action.kind==='history'&&action.scope===null || action.kind === 'window')) await prepareWindows(action?.kind==='undo'||action?.kind==='history'||action?.kind==='mcp'&&action.tool==='undo'?'undo':undefined);
+      if (action && ((action.kind === 'mcp' && !READ_ONLY_MCP_TOOLS.has(action.tool)) || ['images-import','images-update','share-export','share-import','extension-card'].includes(action.kind) || action.kind==='extension-control'&&['disable','uninstall'].includes(action.method) || action.kind === 'tutorial' || action.kind === 'close-all' || action.kind === 'float' || action.kind === 'move' || action.kind === 'canvas-drop' || action.kind === 'delete' || action.kind === 'prefab-sync' || action.kind === 'undo' || action.kind==='history'&&action.scope===null || action.kind === 'window')) await prepareWindows(action?.kind==='undo'||action?.kind==='history'||action?.kind==='mcp'&&action.tool==='undo'?'undo':undefined);
       if (action === null) await c.flush();
       if(action?.kind==='mcp' && (switching || closing))throw new Error(uiText('native/mcpBridge.stopped'));
       const result = action === null ? {} : await c.execute(action,action.kind==='mcp'?async()=>{if(switching || closing)throw new Error(uiText('native/mcpBridge.stopped'));await beforeExecute?.();}:undefined,desktopTool);
@@ -216,7 +216,7 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
       await c.refreshExtensionJobs();if(c.hasExtensionJobs)throw new Error(uiText('extensions.busy'));
       await prepareWindows(); await c.flush();
       await beforeSelection?.();
-      await c.execute(mcpContext?{kind:'mcp',tool:'switch_workspace',args:{path},context:mcpContext}:{kind:'workspace',path},undefined,async()=>{await invoke('select_workspace',{path});return {status:'scheduled',requestedPath:path};});
+      await c.execute(mcpContext?{kind:'mcp',tool:'switch_workspace',args:{path},context:mcpContext}:{kind:'workspace',path},undefined,async()=>{try{await c.disposeExtensions();await invoke('select_workspace',{path});}catch(error){await c.attachExtensions((channel,args)=>invoke(channel==='control'?'extension_control':channel==='start'?'extension_start':'extension_job',args));throw error;}return {status:'scheduled',requestedPath:path};});
       await beforeReload?.();
       await invoke('reload_workspace');
     }catch(error){switching=false;await request(null);await invoke('mcp_bridge_start');throw error;}

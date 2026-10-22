@@ -7,10 +7,10 @@ fn development_source_repository(root:&Path)->bool{
  cfg!(debug_assertions) && fs::canonicalize(env!("CARGO_MANIFEST_DIR")).is_ok_and(|source|source.starts_with(root))
 }
 fn ensure_worktree_write_allowed(root:&Path,method:&str)->Result<(),String>{
- if development_source_repository(root) && ["switch","merge","pull","discard","resolve","abortMerge"].contains(&method){return Err(error("git.developmentSourceWarning"));}Ok(())
+ if development_source_repository(root) && ["switch","merge","pull","discard","resolve","abortMerge"].contains(&method){return Err(error("extension/git.developmentSourceWarning"));}Ok(())
 }
 pub fn protected(path:&str)->bool{path.replace('\\',"/").split('/').any(|p|p.eq_ignore_ascii_case(".kkb") || p.eq_ignore_ascii_case(".git"))}
-pub fn canonical_directory(root:&Path)->Result<PathBuf,String>{let p=fs::canonicalize(root).map_err(|_|error("git.invalidPath"))?;if !p.is_dir() || p.parent().is_none() || protected(&p.to_string_lossy()){return Err(error("git.invalidPath"));}Ok(p)}
+pub fn canonical_directory(root:&Path)->Result<PathBuf,String>{let p=fs::canonicalize(root).map_err(|_|error("extension/git.invalidPath"))?;if !p.is_dir() || p.parent().is_none() || protected(&p.to_string_lossy()){return Err(error("extension/git.invalidPath"));}Ok(p)}
 pub fn validate_config(args:&Value,default:&Path)->Result<PathBuf,String>{
  let object=args.as_object().ok_or_else(||error("extensions.invalidConfig"))?;
  if object.keys().any(|k|k!="root") || object.get("root").is_some_and(|r|!r.is_string() || r.as_str().unwrap().trim().is_empty()){return Err(error("extensions.invalidConfig"));}
@@ -23,36 +23,36 @@ fn raw(root:&Path,args:&[String])->Result<(bool,Vec<u8>,String),String>{
  let mut cmd=Command::new("git");
  #[cfg(windows)]{use std::os::windows::process::CommandExt;cmd.creation_flags(0x08000000);}
  cmd.current_dir(root).args(["--no-pager","-c","core.quotepath=false","-c","color.ui=false"]).args(args).env("LC_ALL","C").env("GIT_TERMINAL_PROMPT","0").env("GIT_OPTIONAL_LOCKS","0").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE").stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
- let mut child=cmd.spawn().map_err(|_|error("git.missingGit"))?;
+ let mut child=cmd.spawn().map_err(|_|error("extension/git.missingGit"))?;
  let stdout=child.stdout.take().unwrap();let stderr=child.stderr.take().unwrap();
  let a=thread::spawn(move||{let mut v=Vec::new();stdout.take(LIMIT+1).read_to_end(&mut v).map(|_|v)});
  let b=thread::spawn(move||{let mut v=Vec::new();stderr.take(LIMIT+1).read_to_end(&mut v).map(|_|v)});
- let start=Instant::now();let status=loop{match child.try_wait().map_err(|e|e.to_string())?{Some(s)=>break s,None=>{if start.elapsed()>Duration::from_secs(120){child.kill().ok();child.wait().ok();return Err(error("git.timeout"));}thread::sleep(Duration::from_millis(20));}}};
- let stdout=a.join().map_err(|_|error("git.invalid"))?.map_err(|e|e.to_string())?;
- let stderr=b.join().map_err(|_|error("git.invalid"))?.map_err(|e|e.to_string())?;
- if stdout.len() as u64>LIMIT || stderr.len() as u64>LIMIT{return Err(error("git.tooLarge"));}
+ let start=Instant::now();let status=loop{match child.try_wait().map_err(|e|e.to_string())?{Some(s)=>break s,None=>{if start.elapsed()>Duration::from_secs(120){child.kill().ok();child.wait().ok();return Err(error("extension/git.timeout"));}thread::sleep(Duration::from_millis(20));}}};
+ let stdout=a.join().map_err(|_|error("extension/git.invalid"))?.map_err(|e|e.to_string())?;
+ let stderr=b.join().map_err(|_|error("extension/git.invalid"))?.map_err(|e|e.to_string())?;
+ if stdout.len() as u64>LIMIT || stderr.len() as u64>LIMIT{return Err(error("extension/git.tooLarge"));}
  Ok((status.success(),stdout,redact(&String::from_utf8_lossy(&stderr))))
 }
 fn strings(args:&[&str])->Vec<String>{args.iter().map(|v|v.to_string()).collect()}
-fn run(root:&Path,args:&[String])->Result<Vec<u8>,String>{let (ok,out,err)=raw(root,args)?;if !ok{return Err(crate::i18n::text("git.operationError",&[("arg0",err.trim().to_owned())]));}Ok(out)}
+fn run(root:&Path,args:&[String])->Result<Vec<u8>,String>{let (ok,out,err)=raw(root,args)?;if !ok{return Err(crate::i18n::text("extension/git.operationError",&[("arg0",err.trim().to_owned())]));}Ok(out)}
 fn text(root:&Path,args:&[&str])->Result<String,String>{Ok(String::from_utf8_lossy(&run(root,&strings(args))?).trim().to_owned())}
-fn strarg<'a>(args:&'a Value,key:&str)->Result<&'a str,String>{let v=args[key].as_str().ok_or_else(||error("git.invalid"))?;if v.is_empty() || v.contains(['\0','\r','\n']) || v.len()>4096{return Err(error("git.invalid"));}Ok(v)}
-fn paths(args:&Value)->Result<Vec<String>,String>{let a=args["paths"].as_array().ok_or_else(||error("git.invalid"))?;if a.is_empty() || a.len()>1000{return Err(error("git.invalid"));}a.iter().map(|v|{let p=v.as_str().ok_or_else(||error("git.invalidPath"))?.replace('\\',"/");if p.is_empty() || protected(&p) || p.contains(['\0','\r','\n']) || Path::new(&p).components().any(|c|!matches!(c,Component::Normal(_))){return Err(error("git.invalidPath"));}Ok(p)}).collect()}
+fn strarg<'a>(args:&'a Value,key:&str)->Result<&'a str,String>{let v=args[key].as_str().ok_or_else(||error("extension/git.invalid"))?;if v.is_empty() || v.contains(['\0','\r','\n']) || v.len()>4096{return Err(error("extension/git.invalid"));}Ok(v)}
+fn paths(args:&Value)->Result<Vec<String>,String>{let a=args["paths"].as_array().ok_or_else(||error("extension/git.invalid"))?;if a.is_empty() || a.len()>1000{return Err(error("extension/git.invalid"));}a.iter().map(|v|{let p=v.as_str().ok_or_else(||error("extension/git.invalidPath"))?.replace('\\',"/");if p.is_empty() || protected(&p) || p.contains(['\0','\r','\n']) || Path::new(&p).components().any(|c|!matches!(c,Component::Normal(_))){return Err(error("extension/git.invalidPath"));}Ok(p)}).collect()}
 fn index_paths(root:&Path,args:&Value)->Result<Vec<String>,String>{
  let mut selected=paths(args)?;let entries=zero_paths(&run(root,&strings(&["status","--porcelain=v1","-z","--untracked-files=all"]))?);let mut i=0;
- while i<entries.len(){let row=&entries[i];i+=1;if row.len()<3 || !row.as_bytes()[..2].is_ascii() || row.as_bytes()[2]!=b' '{return Err(error("git.invalid"));}
+ while i<entries.len(){let row=&entries[i];i+=1;if row.len()<3 || !row.as_bytes()[..2].is_ascii() || row.as_bytes()[2]!=b' '{return Err(error("extension/git.invalid"));}
   let renamed=row.as_bytes()[..2].contains(&b'R');let copied=row.as_bytes()[..2].contains(&b'C');if !renamed&&!copied{continue;}
-  let original=entries.get(i).ok_or_else(||error("git.invalid"))?;i+=1;let current=&row[3..];
+  let original=entries.get(i).ok_or_else(||error("extension/git.invalid"))?;i+=1;let current=&row[3..];
   if renamed&&(selected.iter().any(|p|p==current||p==original)){if !selected.iter().any(|p|p==current){selected.push(current.to_owned());}if !selected.contains(original){selected.push(original.clone());}}
  }
  let validated=paths(&json!({"paths":selected}))?;for path in &validated{safe_path(root,path)?;}Ok(validated)
 }
 fn ensure_expected_repository(args:&Value,directory:&Path,root:&Path)->Result<(),String>{
- if let Some(expected)=args.get("repository"){let path=expected.as_str().ok_or_else(||error("git.invalid"))?;let expected=canonical_directory(Path::new(path))?;if expected!=directory && expected!=root{return Err(error("git.repositoryChanged"));}}
+ if let Some(expected)=args.get("repository"){let path=expected.as_str().ok_or_else(||error("extension/git.invalid"))?;let expected=canonical_directory(Path::new(path))?;if expected!=directory && expected!=root{return Err(error("extension/git.repositoryChanged"));}}
  Ok(())
 }
 fn ensure_ignore(root:&Path)->Result<(),String>{
- let path=root.join(".gitignore");if path.is_symlink(){return Err(error("git.invalidPath"));}
+ let path=root.join(".gitignore");if path.is_symlink(){return Err(error("extension/git.invalidPath"));}
  let source=if path.exists(){fs::read(&path).map_err(|e|e.to_string())?}else{Vec::new()};
  // Git ignore rules are byte-oriented; legacy comments need not be UTF-8.
  // Decode only for finding our ASCII rule; never re-encode the existing file.
@@ -67,7 +67,7 @@ struct CommitReference {full:String,name:String,object:String}
 fn commit_references(root:&Path)->Result<Vec<CommitReference>,String>{
  let output=text(root,&["for-each-ref","--format=%(refname)%00%(refname:short)%00%(objecttype)%00%(*objecttype)%00%(objectname)","refs/heads","refs/remotes","refs/tags"])?;
  let mut refs=Vec::new();
- for line in output.lines(){let fields=line.split('\0').collect::<Vec<_>>();if fields.len()!=5{return Err(error("git.invalid"));}
+ for line in output.lines(){let fields=line.split('\0').collect::<Vec<_>>();if fields.len()!=5{return Err(error("extension/git.invalid"));}
   let commit=fields[2]=="commit" || (fields[2]=="tag" && fields[3]=="commit") || (fields[2]=="tag" && fields[3]=="tag" && ensure_target_for_read(root,fields[0]).is_ok());
   if commit{refs.push(CommitReference{full:fields[0].to_owned(),name:fields[1].to_owned(),object:fields[4].to_owned()});}
  }
@@ -78,23 +78,23 @@ fn ensure_push_history(root:&Path,remote:&str)->Result<(),String>{
  // but new commits containing private board content must never be uploaded by KKB.
  run(root,&strings(&["fetch","--prune",remote]))?;
  let history=run(root,&strings(&["log","-m","--full-history","--no-renames","--format=","--name-only","-z","--diff-filter=ACMRTUXB","HEAD","--not",&format!("--remotes={remote}")]))?;
- if zero_paths(&history).iter().any(|p|protected(p.trim_start_matches(['\r','\n']))){return Err(error("git.historyProtected"));}Ok(())
+ if zero_paths(&history).iter().any(|p|protected(p.trim_start_matches(['\r','\n']))){return Err(error("extension/git.historyProtected"));}Ok(())
 }
 fn ensure_target(root:&Path,target:&str)->Result<String,String>{
- if target.starts_with('-') || target.contains(['\0','\r','\n']) || target.len()>256{return Err(error("git.invalid"));}
+ if target.starts_with('-') || target.contains(['\0','\r','\n']) || target.len()>256{return Err(error("extension/git.invalid"));}
  let oid=text(root,&["rev-parse","--verify","--end-of-options",&format!("{target}^{{commit}}")])?;
- if zero_paths(&run(root,&strings(&["ls-tree","-r","--name-only","-z",&oid]))?).iter().any(|p|protected(p)){return Err(error("git.targetProtected"));}Ok(oid)
+ if zero_paths(&run(root,&strings(&["ls-tree","-r","--name-only","-z",&oid]))?).iter().any(|p|protected(p)){return Err(error("extension/git.targetProtected"));}Ok(oid)
 }
-fn refname(root:&Path,name:&str)->Result<(),String>{if name.starts_with('-'){return Err(error("git.invalid"));}run(root,&strings(&["check-ref-format","--branch",name]))?;Ok(())}
+fn refname(root:&Path,name:&str)->Result<(),String>{if name.starts_with('-'){return Err(error("extension/git.invalid"));}run(root,&strings(&["check-ref-format","--branch",name]))?;Ok(())}
 fn file_bytes(root:&Path,path:&str)->Result<Vec<u8>,String>{
- let p=fs::canonicalize(root.join(path)).map_err(|_|error("git.invalidPath"))?;if !p.starts_with(root) || protected(&p.to_string_lossy()) || fs::metadata(&p).map_err(|e|e.to_string())?.len()>LIMIT{return Err(error("git.invalidPath"));}fs::read(p).map_err(|e|e.to_string())
+ let p=fs::canonicalize(root.join(path)).map_err(|_|error("extension/git.invalidPath"))?;if !p.starts_with(root) || protected(&p.to_string_lossy()) || fs::metadata(&p).map_err(|e|e.to_string())?.len()>LIMIT{return Err(error("extension/git.invalidPath"));}fs::read(p).map_err(|e|e.to_string())
 }
 fn safe_path(root:&Path,path:&str)->Result<(),String>{
- let mut candidate=root.join(path);while !candidate.exists(){candidate=candidate.parent().ok_or_else(||error("git.invalidPath"))?.to_path_buf();}
- let actual=fs::canonicalize(&candidate).map_err(|_|error("git.invalidPath"))?;if !actual.starts_with(root) || protected(&actual.to_string_lossy()){return Err(error("git.invalidPath"));}Ok(())
+ let mut candidate=root.join(path);while !candidate.exists(){candidate=candidate.parent().ok_or_else(||error("extension/git.invalidPath"))?.to_path_buf();}
+ let actual=fs::canonicalize(&candidate).map_err(|_|error("extension/git.invalidPath"))?;if !actual.starts_with(root) || protected(&actual.to_string_lossy()){return Err(error("extension/git.invalidPath"));}Ok(())
 }
 fn remove_untracked(root:&Path,entry:&Path,resolved:&Path)->Result<(),String>{
- if !entry.starts_with(root) || !resolved.starts_with(root) || protected(&resolved.to_string_lossy()){return Err(error("git.invalidPath"));}
+ if !entry.starts_with(root) || !resolved.starts_with(root) || protected(&resolved.to_string_lossy()){return Err(error("extension/git.invalidPath"));}
  fs::remove_file(entry).map_err(|e|e.to_string())
 }
 fn image(bytes:&[u8],path:&str)->Option<String>{if bytes.is_empty(){return None;}let ext=Path::new(path).extension()?.to_str()?.to_ascii_lowercase();let mime=match ext.as_str(){"png"=>"image/png","jpg"|"jpeg"=>"image/jpeg","webp"=>"image/webp","gif"=>"image/gif",_=>return None};Some(format!("data:{mime};base64,{}",base64::engine::general_purpose::STANDARD.encode(bytes)))}
@@ -104,31 +104,31 @@ pub fn execute_desktop(directory:&Path,method:&str,args:&Value)->Result<Value,St
  if method=="openFile"{if let Some(path)=value["path"].as_str(){
   let mut cmd=crate::desktop::command(if cfg!(windows){"explorer.exe"}else{"xdg-open"});
   if cfg!(windows) && ["exe","com","bat","cmd","ps1","vbs","js","jse","wsf","lnk","url","msi","scr"].contains(&Path::new(path).extension().and_then(|e|e.to_str()).unwrap_or("").to_ascii_lowercase().as_str()){cmd.arg("/select,");}
-  cmd.arg(path).spawn().map_err(|e|crate::i18n::text("git.operationError",&[("arg0",e.to_string())]))?;
+  cmd.arg(path).spawn().map_err(|e|crate::i18n::text("extension/git.operationError",&[("arg0",e.to_string())]))?;
  }}
  Ok(value)
 }
 pub fn execute(directory:&Path,method:&str,args:&Value)->Result<Value,String>{
  let directory=canonical_directory(directory)?;
  if method=="init"{ensure_expected_repository(args,&directory,&directory)?;run(&directory,&strings(&["init","-b","main"]))?;ensure_ignore(&directory)?;return Ok(json!({"initialized":true}));}
- if method=="clone"{ensure_expected_repository(args,&directory,&directory)?;let url=strarg(args,"url")?;validate_url(url)?;if fs::read_dir(&directory).map_err(|e|e.to_string())?.next().is_some(){return Err(error("git.invalidPath"));}run(&directory,&strings(&["clone","--",url,"."]))?;ensure_ignore(&directory)?;return Ok(json!({"cloned":true}));}
+ if method=="clone"{ensure_expected_repository(args,&directory,&directory)?;let url=strarg(args,"url")?;validate_url(url)?;if fs::read_dir(&directory).map_err(|e|e.to_string())?.next().is_some(){return Err(error("extension/git.invalidPath"));}run(&directory,&strings(&["clone","--",url,"."]))?;ensure_ignore(&directory)?;return Ok(json!({"cloned":true}));}
  let (ok,out,diagnostic)=raw(&directory,&strings(&["rev-parse","--show-toplevel"]))?;
  if !ok{
   let marker=directory.ancestors().any(|p|fs::symlink_metadata(p.join(".git")).is_ok());
-  if !marker && diagnostic.contains("not a git repository"){if method=="status"{return Ok(json!({"repository":false,"root":crate::desktop::display_path(&directory)}));}return Err(error("git.noRepo"));}
-  return Err(crate::i18n::text("git.repositoryProbeFailed",&[("arg0",crate::desktop::display_path(&directory)),("arg1",diagnostic.trim().to_owned())]));
+  if !marker && diagnostic.contains("not a git repository"){if method=="status"{return Ok(json!({"repository":false,"root":crate::desktop::display_path(&directory)}));}return Err(error("extension/git.noRepo"));}
+  return Err(crate::i18n::text("extension/git.repositoryProbeFailed",&[("arg0",crate::desktop::display_path(&directory)),("arg1",diagnostic.trim().to_owned())]));
  }
  let root=canonical_directory(Path::new(String::from_utf8_lossy(&out).trim()))?;ensure_expected_repository(args,&directory,&root)?;ensure_worktree_write_allowed(&root,method)?;ensure_ignore(&root)?;
  if directory!=root && directory.join(".kkb").exists(){ensure_ignore(&directory)?;}
  let protected_files=protected_tracked(&root)?;
  if let Some(list)=args["paths"].as_array(){for path in list{if let Some(path)=path.as_str(){safe_path(&root,path)?;}}}
  let readonly=["status","graph","commitDetail","diff","compare","openFile"];
- if !readonly.contains(&method) && method!="untrackKkb" && !protected_files.is_empty(){return Err(error("git.protectedError"));}
+ if !readonly.contains(&method) && method!="untrackKkb" && !protected_files.is_empty(){return Err(error("extension/git.protectedError"));}
  match method {
  "status"=>{
   let wire=run(&root,&strings(&["status","--porcelain=v1","-z","--branch","--untracked-files=all"]))?;
   let chunks=zero_paths(&wire);let mut files=Vec::new();let mut i=0;
-  while i<chunks.len(){let row=&chunks[i];i+=1;if row.starts_with("##"){continue;}if row.len()<3 || !row.as_bytes()[..2].is_ascii() || row.as_bytes()[2]!=b' '{return Err(error("git.invalid"));}
+  while i<chunks.len(){let row=&chunks[i];i+=1;if row.starts_with("##"){continue;}if row.len()<3 || !row.as_bytes()[..2].is_ascii() || row.as_bytes()[2]!=b' '{return Err(error("extension/git.invalid"));}
    let index=&row[0..1];let worktree=&row[1..2];let path=row[3..].to_owned();let renamed=index=="R" || index=="C" || worktree=="R" || worktree=="C";let original=if renamed{let p=chunks.get(i).cloned();i+=1;p}else{None};
    if protected(&path) || original.as_ref().is_some_and(|p|protected(p)){continue;}
    let conflict=["DD","AU","UD","UA","DU","AA","UU"].contains(&&row[..2]);files.push(json!({"path":path,"original":original,"index":index,"worktree":worktree,"conflict":conflict}));
@@ -143,7 +143,7 @@ pub fn execute(directory:&Path,method:&str,args:&Value)->Result<Value,String>{
   Ok(json!({"repository":true,"root":crate::desktop::display_path(&root),"developmentSource":development_source_repository(&root),"branch":branch,"head":head,"refsState":refs_state,"files":files,"refs":refs.iter().map(|r|&r.name).collect::<Vec<_>>(),"remotes":remotes.lines().collect::<Vec<_>>(),"upstream":upstream,"ahead":ahead,"behind":behind,"merging":merging,"protectedFiles":protected_files}))
  },
  "graph"=>{
-  let offset=args["offset"].as_u64().unwrap_or(0);if offset>100000{return Err(error("git.invalid"));}
+  let offset=args["offset"].as_u64().unwrap_or(0);if offset>100000{return Err(error("extension/git.invalid"));}
   let count=args["limit"].as_u64().unwrap_or(60).clamp(1,200);
   let mut starts=commit_references(&root)?.into_iter().map(|r|r.full).collect::<Vec<_>>();if let Ok(head)=ensure_target_for_read(&root,"HEAD"){starts.push(head);}
   if starts.is_empty(){return Ok(json!({"commits":[],"nextOffset":null}));}
@@ -168,23 +168,23 @@ pub fn execute(directory:&Path,method:&str,args:&Value)->Result<Value,String>{
  "stage"|"unstage"=>{let p=if method=="unstage"{index_paths(&root,args)?}else{paths(args)?};let mut cmd=if method=="stage"{strings(&["add","--"])}else if text(&root,&["rev-parse","--verify","HEAD"]).is_ok(){strings(&["reset","--quiet","HEAD","--"])}else{strings(&["rm","--cached","--ignore-unmatch","--"])};cmd.extend(p.iter().map(|p|format!(":(literal){p}")));run(&root,&cmd)?;Ok(json!({"changed":true}))},
  "stageAll"=>{let all=zero_paths(&run(&root,&strings(&["ls-files","-z","--cached","--others","--exclude-standard"]))?).into_iter().filter(|p|!protected(p)).collect::<Vec<_>>();for batch in all.chunks(64){let mut cmd=strings(&["add","-A","--"]);cmd.extend(batch.iter().map(|p|format!(":(literal){p}")));run(&root,&cmd)?;}Ok(json!({"changed":true}))},
  "unstageAll"=>{if text(&root,&["rev-parse","--verify","HEAD"]).is_ok(){run(&root,&strings(&["reset","--quiet","HEAD","--",".",":(exclude,icase,glob)**/.kkb/**",":(exclude,icase).kkb/**"]))?;}else{let all=zero_paths(&run(&root,&strings(&["ls-files","-z"]))?).into_iter().filter(|p|!protected(p)).collect::<Vec<_>>();if !all.is_empty(){let mut cmd=strings(&["rm","--cached","--ignore-unmatch","--"]);cmd.extend(all.iter().map(|p|format!(":(literal){p}")));run(&root,&cmd)?;}}Ok(json!({"changed":true}))},
- "commit"=>{let message=args["message"].as_str().ok_or_else(||error("git.invalid"))?;if message.contains('\0') || message.len()>100000 || message.trim().is_empty(){return Err(error("git.invalid"));}let staged=zero_paths(&run(&root,&strings(&["diff","--cached","--name-only","-z"]))?);if staged.is_empty(){return Err(error("git.noStaged"));}let additions=zero_paths(&run(&root,&strings(&["diff","--cached","--diff-filter=ACMRTUXB","--name-only","-z"]))?);if additions.iter().any(|p|protected(p)){return Err(error("git.protectedError"));}let out=text(&root,&["commit","-m",message])?;Ok(json!({"output":out}))},
+ "commit"=>{let message=args["message"].as_str().ok_or_else(||error("extension/git.invalid"))?;if message.contains('\0') || message.len()>100000 || message.trim().is_empty(){return Err(error("extension/git.invalid"));}let staged=zero_paths(&run(&root,&strings(&["diff","--cached","--name-only","-z"]))?);if staged.is_empty(){return Err(error("extension/git.noStaged"));}let additions=zero_paths(&run(&root,&strings(&["diff","--cached","--diff-filter=ACMRTUXB","--name-only","-z"]))?);if additions.iter().any(|p|protected(p)){return Err(error("extension/git.protectedError"));}let out=text(&root,&["commit","-m",message])?;Ok(json!({"output":out}))},
  "branch"=>{let name=strarg(args,"name")?;refname(&root,name)?;let mut command=strings(&["branch",name]);if let Some(from)=args["from"].as_str(){command.push(ensure_target_for_read(&root,from)?);}run(&root,&command)?;Ok(json!({"changed":true}))},
- "switch"|"merge"=>{let target=strarg(args,"ref")?;let oid=ensure_target(&root,target)?;ensure_clean(&root)?;if method=="switch"{if text(&root,&["show-ref","--verify",&format!("refs/heads/{target}")]).is_ok(){run(&root,&strings(&["switch","--",target]))?;}else if text(&root,&["show-ref","--verify",&format!("refs/remotes/{target}")]).is_ok(){let name=target.split_once('/').ok_or_else(||error("git.invalid"))?.1;refname(&root,name)?;if text(&root,&["show-ref","--verify",&format!("refs/heads/{name}")]).is_ok(){return Err(error("git.localBranchExists"));}run(&root,&strings(&["switch","--track","-c",name,"--",target]))?;}else{run(&root,&strings(&["switch","--detach",&oid]))?;}Ok(json!({"changed":true}))}else{let (ok,out,stderr)=raw(&root,&strings(&["merge","--no-edit",&oid]))?;let conflicts=run(&root,&strings(&["diff","--name-only","--diff-filter=U"])).unwrap_or_default();if !ok && conflicts.is_empty(){return Err(redact(&stderr));}Ok(json!({"changed":true,"conflicts":!conflicts.is_empty(),"output":String::from_utf8_lossy(&out)}))}},
- "fetch"|"push"|"pull"=>{let remote=args["remote"].as_str().unwrap_or("origin");if remote.starts_with('-') || remote.contains(['\0','\r','\n']){return Err(error("git.invalid"));}if method=="fetch"{run(&root,&strings(&["fetch","--prune",remote]))?;}else if method=="push"{let branch=text(&root,&["branch","--show-current"])?;refname(&root,&branch)?;ensure_push_history(&root,remote)?;run(&root,&strings(&["push","--set-upstream",remote,&branch]))?;}else{ensure_clean(&root)?;run(&root,&strings(&["fetch",remote]))?;let target=text(&root,&["rev-parse","--abbrev-ref","--symbolic-full-name","@{upstream}"])?;let oid=ensure_target(&root,&target)?;run(&root,&strings(&["merge","--ff-only",&oid]))?;}Ok(json!({"changed":true}))},
- "addRemote"=>{let name=strarg(args,"name")?;if !name.bytes().all(|b|b.is_ascii_alphanumeric() || b"._-".contains(&b)) || name.starts_with('-'){return Err(error("git.invalid"));}let url=strarg(args,"url")?;validate_url(url)?;run(&root,&strings(&["remote","add",name,url]))?;Ok(json!({"changed":true}))},
- "resolve"=>{let p=paths(args)?;let side=strarg(args,"side")?;if !["ours","theirs","edited"].contains(&side){return Err(error("git.invalid"));}if side!="edited" && args["confirmed"]!=true{return Err(error("git.invalid"));}for path in &p{let conflicts=run(&root,&strings(&["ls-files","-u","-z","--",&format!(":(literal){path}")]))?;if conflicts.is_empty(){return Err(error("git.invalid"));}if side=="edited"{if let Ok(bytes)=file_bytes(&root,path){if String::from_utf8_lossy(&bytes).lines().any(|l|l.starts_with("<<<<<<< ") || l.starts_with(">>>>>>> ")){return Err(error("git.markers"));}}}else{let stages=zero_paths(&run(&root,&strings(&["ls-files","-u","-z","--",&format!(":(literal){path}")]))?);let stage=if side=="ours"{"2"}else{"3"};if stages.iter().any(|l|l.split_once('\t').is_some_and(|(meta,_)|meta.ends_with(stage))){run(&root,&strings(&["checkout",&format!("--{side}"),"--",&format!(":(literal){path}")]))?;}else{let candidate=root.join(path);if candidate.exists(){if fs::canonicalize(&candidate).map_err(|_|error("git.invalidPath"))?.starts_with(&root){fs::remove_file(candidate).map_err(|e|e.to_string())?;}else{return Err(error("git.invalidPath"));}}}}run(&root,&strings(&["add","-A","--",&format!(":(literal){path}")]))?;}Ok(json!({"resolved":true}))},
- "continueMerge"=>{let merging=text(&root,&["rev-parse","--git-path","MERGE_HEAD"])?;if !root.join(merging).exists(){return Err(error("git.notMerge"));}run(&root,&strings(&["commit","--no-edit"]))?;Ok(json!({"changed":true}))},
- "abortMerge"=>{if args["confirmed"]!=true{return Err(error("git.invalid"));}run(&root,&strings(&["merge","--abort"]))?;Ok(json!({"changed":true}))},
- "discard"=>{if args["confirmed"]!=true{return Err(error("git.invalid"));}let p=paths(args)?;for path in p{let tracked=run(&root,&strings(&["ls-files","--error-unmatch","--",&format!(":(literal){path}")])).is_ok();if tracked{run(&root,&strings(&["restore","--worktree","--",&format!(":(literal){path}")]))?;}else{let candidate=fs::canonicalize(root.join(&path)).map_err(|_|error("git.invalidPath"))?;remove_untracked(&root,&root.join(&path),&candidate)?;}}Ok(json!({"changed":true}))},
- "untrackKkb"=>{if args["confirmed"]!=true{return Err(error("git.invalid"));}if !protected_files.is_empty(){let mut cmd=strings(&["rm","--cached","-r","--"]);cmd.extend(protected_files.iter().map(|p|format!(":(literal){p}")));run(&root,&cmd)?;}Ok(json!({"untracked":protected_files.len()}))},
- "openFile"=>{let p=paths(&json!({"paths":[strarg(args,"path")?]}))?;let path=fs::canonicalize(root.join(&p[0])).map_err(|_|error("git.invalidPath"))?;if !path.starts_with(&root) || protected(&path.to_string_lossy()){return Err(error("git.invalidPath"));}Ok(json!({"path":crate::desktop::display_path(&path)}))},
- _=>Err(error("git.invalid"))
+ "switch"|"merge"=>{let target=strarg(args,"ref")?;let oid=ensure_target(&root,target)?;ensure_clean(&root)?;if method=="switch"{if text(&root,&["show-ref","--verify",&format!("refs/heads/{target}")]).is_ok(){run(&root,&strings(&["switch","--",target]))?;}else if text(&root,&["show-ref","--verify",&format!("refs/remotes/{target}")]).is_ok(){let name=target.split_once('/').ok_or_else(||error("extension/git.invalid"))?.1;refname(&root,name)?;if text(&root,&["show-ref","--verify",&format!("refs/heads/{name}")]).is_ok(){return Err(error("extension/git.localBranchExists"));}run(&root,&strings(&["switch","--track","-c",name,"--",target]))?;}else{run(&root,&strings(&["switch","--detach",&oid]))?;}Ok(json!({"changed":true}))}else{let (ok,out,stderr)=raw(&root,&strings(&["merge","--no-edit",&oid]))?;let conflicts=run(&root,&strings(&["diff","--name-only","--diff-filter=U"])).unwrap_or_default();if !ok && conflicts.is_empty(){return Err(redact(&stderr));}Ok(json!({"changed":true,"conflicts":!conflicts.is_empty(),"output":String::from_utf8_lossy(&out)}))}},
+ "fetch"|"push"|"pull"=>{let remote=args["remote"].as_str().unwrap_or("origin");if remote.starts_with('-') || remote.contains(['\0','\r','\n']){return Err(error("extension/git.invalid"));}if method=="fetch"{run(&root,&strings(&["fetch","--prune",remote]))?;}else if method=="push"{let branch=text(&root,&["branch","--show-current"])?;refname(&root,&branch)?;ensure_push_history(&root,remote)?;run(&root,&strings(&["push","--set-upstream",remote,&branch]))?;}else{ensure_clean(&root)?;run(&root,&strings(&["fetch",remote]))?;let target=text(&root,&["rev-parse","--abbrev-ref","--symbolic-full-name","@{upstream}"])?;let oid=ensure_target(&root,&target)?;run(&root,&strings(&["merge","--ff-only",&oid]))?;}Ok(json!({"changed":true}))},
+ "addRemote"=>{let name=strarg(args,"name")?;if !name.bytes().all(|b|b.is_ascii_alphanumeric() || b"._-".contains(&b)) || name.starts_with('-'){return Err(error("extension/git.invalid"));}let url=strarg(args,"url")?;validate_url(url)?;run(&root,&strings(&["remote","add",name,url]))?;Ok(json!({"changed":true}))},
+ "resolve"=>{let p=paths(args)?;let side=strarg(args,"side")?;if !["ours","theirs","edited"].contains(&side){return Err(error("extension/git.invalid"));}if side!="edited" && args["confirmed"]!=true{return Err(error("extension/git.invalid"));}for path in &p{let conflicts=run(&root,&strings(&["ls-files","-u","-z","--",&format!(":(literal){path}")]))?;if conflicts.is_empty(){return Err(error("extension/git.invalid"));}if side=="edited"{if let Ok(bytes)=file_bytes(&root,path){if String::from_utf8_lossy(&bytes).lines().any(|l|l.starts_with("<<<<<<< ") || l.starts_with(">>>>>>> ")){return Err(error("extension/git.markers"));}}}else{let stages=zero_paths(&run(&root,&strings(&["ls-files","-u","-z","--",&format!(":(literal){path}")]))?);let stage=if side=="ours"{"2"}else{"3"};if stages.iter().any(|l|l.split_once('\t').is_some_and(|(meta,_)|meta.ends_with(stage))){run(&root,&strings(&["checkout",&format!("--{side}"),"--",&format!(":(literal){path}")]))?;}else{let candidate=root.join(path);if candidate.exists(){if fs::canonicalize(&candidate).map_err(|_|error("extension/git.invalidPath"))?.starts_with(&root){fs::remove_file(candidate).map_err(|e|e.to_string())?;}else{return Err(error("extension/git.invalidPath"));}}}}run(&root,&strings(&["add","-A","--",&format!(":(literal){path}")]))?;}Ok(json!({"resolved":true}))},
+ "continueMerge"=>{let merging=text(&root,&["rev-parse","--git-path","MERGE_HEAD"])?;if !root.join(merging).exists(){return Err(error("extension/git.notMerge"));}run(&root,&strings(&["commit","--no-edit"]))?;Ok(json!({"changed":true}))},
+ "abortMerge"=>{if args["confirmed"]!=true{return Err(error("extension/git.invalid"));}run(&root,&strings(&["merge","--abort"]))?;Ok(json!({"changed":true}))},
+ "discard"=>{if args["confirmed"]!=true{return Err(error("extension/git.invalid"));}let p=paths(args)?;for path in p{let tracked=run(&root,&strings(&["ls-files","--error-unmatch","--",&format!(":(literal){path}")])).is_ok();if tracked{run(&root,&strings(&["restore","--worktree","--",&format!(":(literal){path}")]))?;}else{let candidate=fs::canonicalize(root.join(&path)).map_err(|_|error("extension/git.invalidPath"))?;remove_untracked(&root,&root.join(&path),&candidate)?;}}Ok(json!({"changed":true}))},
+ "untrackKkb"=>{if args["confirmed"]!=true{return Err(error("extension/git.invalid"));}if !protected_files.is_empty(){let mut cmd=strings(&["rm","--cached","-r","--"]);cmd.extend(protected_files.iter().map(|p|format!(":(literal){p}")));run(&root,&cmd)?;}Ok(json!({"untracked":protected_files.len()}))},
+ "openFile"=>{let p=paths(&json!({"paths":[strarg(args,"path")?]}))?;let path=fs::canonicalize(root.join(&p[0])).map_err(|_|error("extension/git.invalidPath"))?;if !path.starts_with(&root) || protected(&path.to_string_lossy()){return Err(error("extension/git.invalidPath"));}Ok(json!({"path":crate::desktop::display_path(&path)}))},
+ _=>Err(error("extension/git.invalid"))
  }
 }
-fn ensure_target_for_read(root:&Path,target:&str)->Result<String,String>{if target.starts_with('-') || target.contains(['\0','\r','\n']){return Err(error("git.invalid"));}text(root,&["rev-parse","--verify","--end-of-options",&format!("{target}^{{commit}}")])}
-fn ensure_clean(root:&Path)->Result<(),String>{let status=run(root,&strings(&["status","--porcelain","--untracked-files=all","--",".",":(exclude,icase,glob)**/.kkb/**",":(exclude,icase).kkb/**"]))?;if !status.is_empty(){return Err(error("git.dirty"));}Ok(())}
-fn validate_url(url:&str)->Result<(),String>{if url.starts_with('-') || url.contains(['\0','\r','\n']){return Err(error("git.invalid"));}if let Some(start)=url.find("://"){if let Some(at)=url[start+3..].find('@'){if !url[..start].eq_ignore_ascii_case("ssh") || url[start+3..start+3+at].contains(':'){return Err(error("git.credentialUrl"));}}}Ok(())}
+fn ensure_target_for_read(root:&Path,target:&str)->Result<String,String>{if target.starts_with('-') || target.contains(['\0','\r','\n']){return Err(error("extension/git.invalid"));}text(root,&["rev-parse","--verify","--end-of-options",&format!("{target}^{{commit}}")])}
+fn ensure_clean(root:&Path)->Result<(),String>{let status=run(root,&strings(&["status","--porcelain","--untracked-files=all","--",".",":(exclude,icase,glob)**/.kkb/**",":(exclude,icase).kkb/**"]))?;if !status.is_empty(){return Err(error("extension/git.dirty"));}Ok(())}
+fn validate_url(url:&str)->Result<(),String>{if url.starts_with('-') || url.contains(['\0','\r','\n']){return Err(error("extension/git.invalid"));}if let Some(start)=url.find("://"){if let Some(at)=url[start+3..].find('@'){if !url[..start].eq_ignore_ascii_case("ssh") || url[start+3..start+3+at].contains(':'){return Err(error("extension/git.credentialUrl"));}}}Ok(())}
 
 #[cfg(test)]
 mod tests {

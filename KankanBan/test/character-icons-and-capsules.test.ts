@@ -38,7 +38,7 @@ test('capsule geometry shares the configured card radius while its inner buttons
 
 test('remaining UI action icons are not font characters; prose punctuation stays separate',()=>{
  const forbidden=/[×✕✖✎◉●↗←＋⌕▱✓▸]/u;
- for(const file of ['PrototypeNote.tsx','WorkspaceApp.tsx','BreadcrumbTrail.tsx','CardWindow.tsx','ContextMenu.tsx','GitPanel.tsx']){
+ for(const file of ['PrototypeNote.tsx','WorkspaceApp.tsx','BreadcrumbTrail.tsx','CardWindow.tsx','ContextMenu.tsx','../extensions/git/GitPanel.tsx']){
   const source=readFileSync(new URL('../src/webview/'+file,import.meta.url),'utf8'),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),found:string[]=[];
   const visit=(node:ts.Node)=>{if(ts.isJsxText(node)&&forbidden.test(node.text))found.push(node.text.trim());if(ts.isStringLiteral(node)&&forbidden.test(node.text)&&node.text.length<=3)found.push(node.text);ts.forEachChild(node,visit);};visit(ast);assert.deepEqual(found,[],file+' retains character artwork');
  }

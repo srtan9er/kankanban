@@ -1,5 +1,5 @@
 //! Headless stdio adapter. All workspace mutations stay inside the desktop app.
-#[path = "../../src-tauri/src/i18n.rs"]
+#[path = "../../src-tauri/src/i18n_core.rs"]
 mod i18n;
 use serde_json::{json, Value};
 use std::{env, fs, io::{self, BufRead, BufReader, Read, Write}, net::{SocketAddr, TcpStream}, path::PathBuf, time::{Duration, Instant}};

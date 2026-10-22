@@ -14,7 +14,7 @@
 #root .minesweeper-board-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px;scrollbar-gutter:stable;}
 #root .minesweeper-board{table-layout:fixed;border-collapse:separate;border-spacing:0;margin:0 auto;user-select:none;touch-action:manipulation;border:1px solid var(--line);background:var(--line);border-radius:var(--card-radius);overflow:hidden;}
 #root .minesweeper-board td{width:var(--mine-size);min-width:var(--mine-size);height:var(--mine-size);padding:0;border:0;}
-#root .minesweeper-panel .mine-cell{position:static;display:flex;align-items:center;justify-content:center;inset:auto;width:var(--mine-size);min-width:var(--mine-size);height:var(--mine-size);padding:0;margin:0;border:1px solid var(--line);border-radius:0;font:inherit;font-weight:650;line-height:1;color:var(--text);background:var(--hover);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--surface) 65%,transparent);cursor:pointer;transition:background 90ms ease;}
+#root .minesweeper-panel .mine-cell{position:static;display:flex;align-items:center;justify-content:center;inset:auto;width:var(--mine-size);min-width:var(--mine-size);height:var(--mine-size);padding:0;margin:0;border:1px solid var(--line);border-radius:0;font:inherit;font-weight:650;line-height:1;color:var(--text);background:color-mix(in srgb,var(--hover) 78%,#000);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--surface) 65%,transparent);cursor:pointer;transition:background 90ms ease;}
 #root .mine-cell[data-state=hidden]:hover:not(:disabled){background:var(--accent-soft);}
 #root .mine-cell[data-state=revealed]{background:var(--surface);box-shadow:none;color:color-mix(in srgb,var(--text) 65%,var(--accent));}
 #root .mine-cell[data-state=flagged]{color:var(--accent);}

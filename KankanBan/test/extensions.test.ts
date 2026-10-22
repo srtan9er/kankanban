@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ExtensionHost,GIT_EXTENSION,EXTENSION_API_VERSION,type ExtensionService,type ExtensionManifest} from '../src/extensions/registry.ts';
-import {graphRows} from '../src/extensions/git-graph.ts';
+import {graphRows} from '../src/extensions/git/graph.ts';
 import {createBufferedFs} from '../src/platform/buffered-fs-ops.ts';
 import {createMemoryFs} from '../src/platform/memory-fs-ops.ts';
 import {toAsync} from '../src/platform/async-fs-ops.ts';

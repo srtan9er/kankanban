@@ -32,8 +32,8 @@ test('right click flags exactly once without dragging the window, left click rev
  const panels=[...f.host.querySelectorAll<HTMLElement>('.minesweeper-panel')];assert.equal(panels.length,2);
  const cell=(panel:HTMLElement,index:number)=>panel.querySelector<HTMLButtonElement>(`[data-mine-cell="${index}"]`)!;
  await act(async()=>press(cell(panels[0]!,0),2));
- assert.deepEqual(readGame(f.c.view.extensions!.minesweeper!.config.game).flags,[0]);assert.equal(cell(panels[1]!,0).dataset.state,'flagged');assert.equal(f.drags.length,0);
- const context=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2});await act(async()=>cell(panels[0]!,0).dispatchEvent(context));assert.ok(context.defaultPrevented);assert.equal(readGame(f.c.view.extensions!.minesweeper!.config.game).flags.length,1);
+ assert.deepEqual(readGame(f.c.view.extensions!.minesweeper!.state!.value.game).flags,[0]);assert.equal(cell(panels[1]!,0).dataset.state,'flagged');assert.equal(f.drags.length,0);
+ const context=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2});await act(async()=>cell(panels[0]!,0).dispatchEvent(context));assert.ok(context.defaultPrevented);assert.equal(readGame(f.c.view.extensions!.minesweeper!.state!.value.game).flags.length,1);
  await act(async()=>press(cell(panels[0]!,0),2));await act(async()=>cell(panels[0]!,40).click());
  assert.equal(cell(panels[1]!,40).dataset.state,'revealed');assert.equal(f.drags.length,0);
  await act(async()=>press(panels[0]!.querySelector('.minesweeper-status')!,2));assert.deepEqual(f.drags,[{button:2,mode:'window-desktop'}]);
@@ -42,21 +42,21 @@ test('right click flags exactly once without dragging the window, left click rev
 test('keyboard focus and flag controls work without Tab; a new game resets both windows',()=>fixture(async f=>{
  const first=f.host.querySelector<HTMLElement>('.minesweeper-panel')!,button=first.querySelector<HTMLButtonElement>('[data-mine-cell="0"]')!;
  await act(async()=>button.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'ArrowRight'})));assert.equal(document.activeElement,first.querySelector('[data-mine-cell="1"]'));
- await act(async()=>document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'f'})));assert.deepEqual(readGame(f.c.view.extensions!.minesweeper!.config.game).flags,[1]);
+ await act(async()=>document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'f'})));assert.deepEqual(readGame(f.c.view.extensions!.minesweeper!.state!.value.game).flags,[1]);
  await act(async()=>first.querySelector('[data-mine-cell="40"]')!.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'Enter'})));assert.equal(first.querySelector<HTMLElement>('[data-mine-cell="40"]')!.dataset.state,'revealed');
- const id=readGame(f.c.view.extensions!.minesweeper!.config.game).id;
+ const id=readGame(f.c.view.extensions!.minesweeper!.state!.value.game).id;
  await act(async()=>first.querySelector<HTMLButtonElement>('.minesweeper-new')!.click());
- const game=readGame(f.c.view.extensions!.minesweeper!.config.game);assert.notEqual(game.id,id);assert.equal(game.flags.length,0);assert.equal(game.phase,'ready');assert.equal(f.host.querySelectorAll('[data-state="flagged"]').length,0);
+ const game=readGame(f.c.view.extensions!.minesweeper!.state!.value.game);assert.notEqual(game.id,id);assert.equal(game.flags.length,0);assert.equal(game.phase,'ready');assert.equal(f.host.querySelectorAll('[data-state="flagged"]').length,0);
 }));
 
 test('winning and losing show clear results and stop further board input',()=>fixture(async f=>{
- let game=play(readGame(f.c.view.extensions!.minesweeper!.config.game),'reveal',40);
+ let game=play(readGame(f.c.view.extensions!.minesweeper!.state!.value.game),'reveal',40);
  for(let i=0;i<game.field!.length;i++)if(game.field![i]!==9)game=play(game,'reveal',i);
- await act(async()=>{await f.c.execute({kind:'extension-control',id:'minesweeper',method:'configure',config:{game}});});
- assert.ok(f.host.textContent!.includes(uiText('minesweeper.won')));assert.ok([...f.host.querySelectorAll<HTMLButtonElement>('[data-mine-cell]')].every(cell=>cell.disabled));
+ await act(async()=>{await f.c.execute({kind:'extension-state',id:'minesweeper',state:{version:1,value:{game}}});});
+ assert.ok(f.host.textContent!.includes(uiText('extension/minesweeper.won')));assert.ok([...f.host.querySelectorAll<HTMLButtonElement>('[data-mine-cell]')].every(cell=>cell.disabled));
  game=play(newGame('easy',9),'reveal',40);game=play(game,'reveal',game.field!.indexOf(9));
- await act(async()=>{await f.c.execute({kind:'extension-control',id:'minesweeper',method:'configure',config:{game}});});
- assert.ok(f.host.textContent!.includes(uiText('minesweeper.lost')));assert.equal(f.host.querySelectorAll('[data-state="hit"]').length,2);
+ await act(async()=>{await f.c.execute({kind:'extension-state',id:'minesweeper',state:{version:1,value:{game}}});});
+ assert.ok(f.host.textContent!.includes(uiText('extension/minesweeper.lost')));assert.equal(f.host.querySelectorAll('[data-state="hit"]').length,2);
 }));
 
 test('game undo shortcuts cannot escape into the workspace card-tree undo handler',()=>fixture(async f=>{

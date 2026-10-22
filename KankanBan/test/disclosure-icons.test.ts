@@ -43,7 +43,7 @@ test('disclosure controls have transparent normal and hover styles without shrin
 });
 
 test('existing static control glyphs are selected from the shared icon registry',()=>{
- for(const file of ['AddIcon.tsx','BodyTools.tsx','CardBodyEditor.tsx','GitChrome.tsx','ImageToolbar.tsx','TableObject.tsx','RichImageBody.tsx','WorkspaceApp.tsx'])assert.equal(readFileSync(new URL('../src/webview/'+file,import.meta.url),'utf8').includes('<svg'),false,file+' must select a library glyph');
+ for(const file of ['AddIcon.tsx','BodyTools.tsx','CardBodyEditor.tsx','../extensions/git/GitChrome.tsx','ImageToolbar.tsx','TableObject.tsx','RichImageBody.tsx','WorkspaceApp.tsx'])assert.equal(readFileSync(new URL('../src/webview/'+file,import.meta.url),'utf8').includes('<svg'),false,file+' must select a library glyph');
 });
 
 test('the icon catalogue shares theme strokes and never creates a nested focus or hit target',()=>{
