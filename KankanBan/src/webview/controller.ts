@@ -1,4 +1,5 @@
 import {ScopedHistory,type HistoryDirection,type HistoryNotice} from '../core/scoped-history.ts';
+import {OperationFeedbackHub,changedCards,changedInstances,type OperationFeedback} from './operation-feedback.ts';
 import {validBlockKey,rebaseBlockFolds} from '../core/block-folds.ts';
 import {validCanvasView,type CanvasView} from '../core/canvas-view.ts';
 import {validSnapDistance} from '../core/window-snap.ts';
@@ -42,6 +43,9 @@ export type Snapshot = { cards: [string, Session['state']['cards'] extends Map<s
 export const READ_ONLY_MCP_TOOLS=new Set(['read_operations','ack_operations','read_tree','read_card','list_children','search','get_doodle','get_card_location','get_workspace','list_windows','inspect_window','capture_window']);
 
 export class WorkspaceController {
+  readonly feedback=new OperationFeedbackHub();
+  private pendingFeedback:(()=>void)|null=null;
+  private completeFeedback():void{const complete=this.pendingFeedback;this.pendingFeedback=null;complete?.();}
   readonly extensions=new ExtensionHost();
   private extensionServices=new Map<string,DesktopExtensionService>();
   private extensionTransport:ExtensionTransport|undefined;
@@ -126,9 +130,11 @@ export class WorkspaceController {
   }
   execute(request: Request,beforeExecute?:()=>Promise<void>,desktopExecute?:(tool:string,args:Record<string,unknown>)=>Promise<unknown>): Promise<{ createdId?: string; createdWindowId?:string; toolResult?:unknown }> {
     if(request.kind==='extension-job')return this.queryExtensionJob(request.jobId).then(toolResult=>({toolResult}));
+    let feedbackId:string|undefined;
     const task = this.queue.then(async () => {
       // A previous failed write is retried before accepting a new mutation.
       await this.buffer.flushTo(this.backend);
+      this.completeFeedback();
       await beforeExecute?.();
       const eventCount=this.session.events.length;
       const previousEvents=[...this.session.events];
@@ -153,6 +159,9 @@ export class WorkspaceController {
       const readOnly=request.kind==='mcp' && READ_ONLY_MCP_TOOLS.has(request.tool);
       this.error='';if(!readOnly){this.busy=true;this.status=uiText('webview/controller.text002');this.changed();}
       let result: { createdId?: string; createdWindowId?:string; toolResult?:unknown } = {};
+      let completed:OperationFeedback|undefined;
+      const sync=request.kind==='prefab-sync'?{id:request.id,target:request.target}:request.kind==='mcp'&&request.tool==='sync_prefab'?{id:request.args.cardId as string,target:request.args.target as 'prefab'|'all'}:undefined;
+      if(sync){feedbackId=`prefab-sync:${sync.id}`;this.feedback.publish({id:feedbackId,kind:'info',text:uiText('feedback.syncPreparing')});}
       const previousLayouts = request.kind === 'layout' || request.kind === 'presentation' || request.kind==='prefab-sync' || (request.kind==='mcp' && ['set_layout','use_presentation','sync_prefab'].includes(request.tool))
         ? new Map([...this.session.state.cards.keys()].map(id=>[id,rendererOf(this.session.state,id)])) : null;
       const legacyAreas=new Map<string,RegionSize>();
@@ -191,16 +200,25 @@ export class WorkspaceController {
         if(request.inputs.length>64)throw new Error(uiText('images.tooLarge'));
         if(request.beforeContent!==undefined && request.beforeContent!==card.content)throw new Error(uiText('images.editConflict'));
         if(!desktopExecute)throw new Error(uiText('images.desktopOnly'));
-        const imported=await desktopExecute('images-import',{inputs:request.inputs}) as Omit<CardImage,'id'>[];
+        feedbackId=`images-import:${request.id}`;this.feedback.publish({id:feedbackId,kind:'info',text:uiText('feedback.imagesProgress',{arg0:0,arg1:request.inputs.length})});
+        const progressToken=this.feedback.beginProgress(feedbackId);
+        const batch=await desktopExecute('images-import',{inputs:request.inputs,feedbackId,progressToken}) as Omit<CardImage,'id'>[]|{images:Omit<CardImage,'id'>[];failures:string[]};
+        const imported=Array.isArray(batch)?batch:batch.images,failures=Array.isArray(batch)?[]:batch.failures;
         const images=imported.map(image=>({...image,id:this.session.newId()}));
-        executeAction(this.session,{kind:'images-append',id:request.id,images,...(request.offset===undefined?{}:{offset:request.offset}),...(request.beforeContent===undefined?{}:{beforeContent:request.beforeContent})});
+        if(images.length)executeAction(this.session,{kind:'images-append',id:request.id,images,...(request.offset===undefined?{}:{offset:request.offset}),...(request.beforeContent===undefined?{}:{beforeContent:request.beforeContent})});
+        completed={id:feedbackId,kind:failures.length?'error':'success',text:uiText('feedback.imagesDone',{arg0:images.length,arg1:failures.length}),...(failures.length?{detail:failures.join('\n')}: {})};
       } else if(request.kind==='share-export'){
         readCard(this.session,request.id);if(!desktopExecute)throw new Error(uiText('share.desktopOnly'));
-        await desktopExecute('share-export',{id:request.id});
+        feedbackId=`share-export:${request.id}`;this.feedback.publish({id:feedbackId,kind:'info',text:uiText('feedback.exportPreparing')});
+        const exported=await desktopExecute('share-export',{id:request.id,feedbackId}) as {path:string;cards:number;assets:number}|null;
+        if(exported)completed={id:feedbackId,kind:'success',text:uiText('feedback.exportDone',{arg0:exported.cards,arg1:exported.assets}),detail:exported.path};
+        else this.feedback.clear(feedbackId);
       } else if(request.kind==='share-import'){
         if(!desktopExecute)throw new Error(uiText('share.desktopOnly'));
-        const pkg=await desktopExecute('share-import',{}) as SharePackage|null;
-        if(pkg){const imported=importSharePackage(this.session,pkg,request.parent);result={createdId:imported.rootId};}
+        feedbackId='share-import';this.feedback.publish({id:feedbackId,kind:'info',text:uiText('feedback.importPreparing')});
+        const pkg=await desktopExecute('share-import',{feedbackId}) as SharePackage|null;
+        if(pkg){const imported=importSharePackage(this.session,pkg,request.parent);result={createdId:imported.rootId};completed={id:feedbackId,kind:'success',text:uiText('feedback.importDone',{arg0:pkg.cards.length,arg1:pkg.assets.length})};}
+        else this.feedback.clear(feedbackId);
       } else if(request.kind==='images-update'){
         if(!validCardImages(request.images))throw new Error(uiText('images.invalid'));
         if(desktopExecute)await desktopExecute('verify-images',{images:request.images});
@@ -318,7 +336,14 @@ export class WorkspaceController {
         const undone=this.session.events.length<eventCount?previousEvents.slice(this.session.events.length):[];
         this.journal.record(actor,request.kind==='mcp'?request.tool:request.kind,{request:compactChange(request.kind==='mcp'?request.args:request.kind==='images-import'?imageRequestSummary(request):request),events:compactChange(events),undone:compactChange(undone),eventKeys:events.map(eventKey)},this.session.events);
       }
+      const feedbackEvents=rewound?previousEvents.slice(this.session.events.length):this.session.events.slice(eventCount);
+      if(sync){const count=changedCards(feedbackEvents).size;completed={id:feedbackId!,kind:'success',text:count?sync.target==='all'?uiText('feedback.syncAll',{arg0:changedInstances(this.session.state,feedbackEvents),arg1:count}):uiText('feedback.syncTemplate',{arg0:count}):uiText('feedback.syncUnchanged')};}
+      if(completed||actor.kind==='ai'&&feedbackEvents.length){
+        const outcome=completed,timestamp=rewound?this.session.clock():feedbackEvents.at(-1)?.timestamp??this.session.clock();
+        this.pendingFeedback=()=>{if(outcome)this.feedback.publish(outcome);if(actor.kind==='ai')this.feedback.ai(actor,this.session.state,feedbackEvents,timestamp,rewound);};
+      }
       await this.buffer.flushTo(this.backend);
+      this.completeFeedback();
       if(this.pendingHistoryNotice){this.historyNotice=this.pendingHistoryNotice;this.pendingHistoryNotice=null;}
       if(this.session.events.length<eventCount){this.lastUndo=undoing;if(undoing)this.historyNotice={key:this.session.newId(),direction:'undo',entry:undoing};}
       else if(this.session.events.length>eventCount)this.lastUndo=null;
@@ -328,10 +353,10 @@ export class WorkspaceController {
       this.historyScopes=this.history.summaries(this.session);
       return result;
     });
-    this.queue = task.catch(error => { this.error = error instanceof Error ? error.message : String(error); this.status = uiText("webview/controller.text007"); })
+    this.queue = task.catch(error => { if(feedbackId)this.feedback.clear(feedbackId);this.error = error instanceof Error ? error.message : String(error); this.status = uiText("webview/controller.text007"); })
       .finally(() => { this.busy = false; this.nextUndo=undoPreview(this.session.state,this.session.events);this.historyScopes=this.history.summaries(this.session);this.changed(); });
     return task;
   }
-  async flush(): Promise<void> { await this.queue; this.journal.sealPending();await this.buffer.flushTo(this.backend); }
+  async flush(): Promise<void> { await this.queue; this.journal.sealPending();await this.buffer.flushTo(this.backend);this.completeFeedback(); }
   async retry(): Promise<void> { await this.flush();if(this.pendingHistoryNotice){this.historyNotice=this.pendingHistoryNotice;this.pendingHistoryNotice=null;} this.error = ''; this.status = uiText("webview/controller.text001"); this.changed(); }
 }

@@ -574,3 +574,6 @@ html[data-window-kind=manager][data-manager-collapsed=true] .viewport-ink-toolba
 #root .app-message[data-kind=error] { border-color:var(--palette-danger); }
 @starting-style { #root .app-message { transform:translateY(calc(12px - var(--message-y,0px))); } }
 #root .message-action { margin-top:5px; padding:2px 7px; border:1px solid var(--line); border-radius:var(--card-radius); background:transparent; color:inherit; font:inherit; cursor:pointer; }
+#root .operation-changes { max-height:calc(100vh - 48px); overflow:auto; }
+#root .operation-changes li { margin-bottom:12px; overflow-wrap:anywhere; }
+#root .operation-changes li p { margin:4px 0; white-space:pre-wrap; }

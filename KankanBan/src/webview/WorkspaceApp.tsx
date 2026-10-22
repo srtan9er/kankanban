@@ -1,4 +1,5 @@
 import {MessageProvider,MessageNotice} from './MessageCenter.tsx';
+import {OperationNotifications} from './OperationNotifications.tsx';
 import {LOCAL_EDITOR_HISTORY,HISTORY_FEEDBACK,editorHistoryFeedback,type LocalHistoryFeedback} from './history-feedback.ts';
 import {CardBlockFolding} from './MarkdownBlockFolds.tsx';
 import {savedSnapDistance,MIN_SNAP_DISTANCE,MAX_SNAP_DISTANCE} from '../core/window-snap.ts';
@@ -453,7 +454,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
       <div className="dialog-actions"><span className="muted">{uiText("webview/WorkspaceApp.text104")}</span><button type="button" disabled={savingEditor} onClick={()=>setEditing(null)}>{uiText("webview/WorkspaceApp.text105")}</button><button className="primary-button" disabled={savingEditor} type="submit">{savingEditor?uiText("webview/WorkspaceApp.text086"):uiText("webview/WorkspaceApp.text100")}</button></div></form></div>}
     {deleting && <div className="modal-backdrop"><div className="edit-dialog" role="alertdialog"><h2>{uiText("webview/WorkspaceApp.deleteHeading",{arg0:titleOf(deleting)})}</h2><p>{uiText("webview/WorkspaceApp.deleteSummary",{arg0:subtreeSize(c.session,deleting)})}</p><div className="dialog-actions"><button className="secondary-button" onClick={() => setDeleting(null)}>{uiText("webview/WorkspaceApp.text096")}</button><button className="danger-button" onClick={() => { fire({ kind: 'delete', id: deleting }); setDeleting(null); }}>{uiText("webview/WorkspaceApp.deleteConfirm",{arg0:subtreeSize(c.session,deleting)})}</button></div></div></div>}
     {imageOver && <div className="image-drop-hint">{uiText('images.drop')}</div>}
-  </div></CardBlockFolding.Provider></ImageWorkspace.Provider></EditMode.Provider></MarkdownEditorPreferences.Provider></UndoActions.Provider></MessageProvider>;
+  </div></CardBlockFolding.Provider></ImageWorkspace.Provider></EditMode.Provider></MarkdownEditorPreferences.Provider></UndoActions.Provider><OperationNotifications source={c.feedback} manager={!cardId} style={{'--card-radius':`${cardRadius}px`} as React.CSSProperties}/></MessageProvider>;
 }
 
 function Empty({ text, action }: { text: string; action: () => void }) { return <div className="empty-state"><span><Icon name="file" size={35}/></span><h3>{text}</h3><button className="secondary-button" onClick={action}><Icon name="add"/>{uiText("webview/WorkspaceApp.text111")}</button></div>; }

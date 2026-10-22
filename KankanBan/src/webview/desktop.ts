@@ -1,3 +1,5 @@
+import {exportShare,importShare} from './share-operations.ts';
+import {connectOperationFeedback} from './operation-feedback-transport.ts';
 import {HISTORY_FEEDBACK} from './history-feedback.ts';
 import {currentWindowScale} from './window-scale.ts';
 import type {HistoryNotice} from '../core/scoped-history.ts';
@@ -5,7 +7,6 @@ import {connectDesktopDrag} from './desktop-drag.ts';
 import {cardIdFromLabel,windowIdFromLabel,windowAnchor,windowLabel} from '../core/window-identity.ts';
 import {connectWindowPositions} from './window-position-sync.ts';
 import {inspectLocalWindow} from './inspect-window.ts';
-import {shareAssetIds,buildSharePackage,parseSharePackage,MAX_SHARE_ASSETS,MAX_SHARE_BASE64} from '../core/share-package.ts';
 import type {CardImage} from '../core/card-images.ts';
 import {createDesktopMirror,serveDesktopRequests,DESKTOP_CHANNEL as CHANNEL} from './desktop-mirror.ts';
 import {validateToolCall} from '../mcp/tools.ts';
@@ -59,6 +60,8 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
     return mirror!.request(action);
   };
   const unlisteners: (() => void)[] = [];
+  unlisteners.push(await connectOperationFeedback(c.feedback,bus,main,c.session.root,error=>errorHandler(error)));
+  if(main)unlisteners.push(await listen<{id:string;token:string;done:number;total:number}>('kkb:image-import-progress',event=>c.feedback.progress(event.payload.token,{id:event.payload.id,kind:'info',text:uiText('feedback.imagesProgress',{arg0:event.payload.done,arg1:event.payload.total})})));
   const feedback=(event:Event)=>{void emit(`${CHANNEL}:history-feedback`,(event as CustomEvent<HistoryNotice>).detail).catch(error=>errorHandler(String(error)));};
   document.addEventListener(HISTORY_FEEDBACK,feedback);unlisteners.push(()=>document.removeEventListener(HISTORY_FEEDBACK,feedback));
   unlisteners.push(await listen<HistoryNotice>(`${CHANNEL}:history-feedback`,event=>c.showHistoryNotice(event.payload)));
@@ -146,7 +149,7 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
   const ownedWindow=async(target:string)=>{const windows=await getAllWindows();const found=windows.find(window=>window.label===target && (target==='main' || target.startsWith('card-')));if(!found)throw new Error(uiText('mcp/extended.invalidWindow'));return found;};
   const desktopTool=async(tool:string,args:Record<string,unknown>):Promise<unknown>=>{
     if(tool==='window-snap-distance')return invoke('set_window_snap_distance',args);
-    if(tool==='images-import')return invoke('import_image_assets',{inputs:args.inputs});
+    if(tool==='images-import')return invoke('import_image_batch',{inputs:args.inputs,feedbackId:args.feedbackId,progressToken:args.progressToken});
     if(tool==='verify-images'){
       const images=args.images as CardImage[];
       const checked=await invoke<{assetId:string;mime:string;width:number;height:number}[]>('verify_image_assets',{assetIds:[...new Set(images.map(image=>image.assetId))]});
@@ -154,27 +157,8 @@ export async function connectDesktop(c: WorkspaceController, label: string) {
       if(images.some(image=>{const actual=assets.get(image.assetId);return !actual || actual.mime!==image.mime || actual.width!==image.width || actual.height!==image.height;}))throw new Error(uiText('images.invalid'));
       return null;
     }
-    if(tool==='share-export'){
-      const id=args.id as string,assets=new Map<string,string>(),descriptors=new Map<string,{assetId:string;mime:CardImage['mime'];width:number;height:number;name:string}>(),ids=shareAssetIds(c.session.state,id);
-      if(ids.length>MAX_SHARE_ASSETS)throw new Error(uiText('share.tooLarge'));
-      for(let start=0;start<ids.length;start+=64){const batch=await invoke<{assetId:string;mime:CardImage['mime'];width:number;height:number;name:string}[]>('verify_image_assets',{assetIds:ids.slice(start,start+64)});for(const asset of batch)descriptors.set(asset.assetId,asset);}
-      let encodedSize=0;
-      for(const assetId of ids){const base64=(await invoke<string>('read_image_asset',{assetId})).split(',')[1]!;encodedSize+=base64.length;if(encodedSize>MAX_SHARE_BASE64)throw new Error(uiText('share.tooLarge'));assets.set(assetId,base64);}
-      const pkg=buildSharePackage(c.session.state,id,assets,descriptors);
-      if(pkg.cards.some(card=>card.images.some(image=>{const actual=descriptors.get(image.assetId);return !actual || actual.mime!==image.mime || actual.width!==image.width || actual.height!==image.height;})))throw new Error(uiText('share.assetMismatch'));
-      return invoke('save_share_package',{data:JSON.stringify(pkg),name:`${readCard(c.session,id).title.replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').slice(0,100) || id}.kkbpack`});
-    }
-    if(tool==='share-import'){
-      const data=await invoke<string|null>('pick_share_package');if(data===null)return null;
-      let value:unknown;try{value=JSON.parse(data);}catch{throw new Error(uiText('share.invalid'));}
-      const pkg=parseSharePackage(value);
-      for(let start=0;start<pkg.assets.length;start+=64){
-        const batch=pkg.assets.slice(start,start+64),stored=await invoke<{assetId:string;mime:string;width:number;height:number}[]>('import_image_assets',{inputs:batch.map(asset=>({name:asset.assetId,base64:asset.base64}))});
-        if(stored.length!==batch.length || stored.some((asset,index)=>asset.assetId!==batch[index]!.assetId))throw new Error(uiText('share.assetMismatch'));
-        for(const card of pkg.cards)for(const image of card.images){const actual=stored.find(asset=>asset.assetId===image.assetId);if(actual && (actual.mime!==image.mime || actual.width!==image.width || actual.height!==image.height))throw new Error(uiText('share.assetMismatch'));}
-      }
-      return pkg;
-    }
+    if(tool==='share-export')return exportShare(c.session,args.id as string,args.feedbackId as string,c.feedback,invoke);
+    if(tool==='share-import')return importShare(args.feedbackId as string,c.feedback,invoke);
     if(tool==='get_workspace')return {path:c.session.root};
     if(tool==='list_windows')return Promise.all((await getAllWindows()).filter(window=>window.label==='main' || window.label.startsWith('card-')).map(async window=>({label:window.label,position:await window.outerPosition(),size:await window.innerSize(),scaleFactor:await window.scaleFactor(),cardId:window.label==='main'?null:cardIdFromLabel(window.label),focusId:c.view.windows[windowIdFromLabel(window.label)!]?.focusId ?? null})));
     if(tool==='open_card_window' || tool==='close_card_window'){

@@ -1,4 +1,25 @@
 {
+  "feedback": {
+    "exportPreparing": "正在准备分享包……",
+    "exportProgress": "打包图片 {arg0}/{arg1}",
+    "exportSaving": "正在保存分享包……",
+    "exportDone": "已导出 {arg0} 张卡片、{arg1} 个图片资源",
+    "importPreparing": "正在读取分享包……",
+    "importProgress": "导入分享包图片 {arg0}/{arg1}",
+    "importDone": "已导入 {arg0} 张卡片、{arg1} 个图片资源",
+    "imagesProgress": "正在导入图片 {arg0}/{arg1}",
+    "imagesDone": "图片导入：成功 {arg0} 张，失败 {arg1} 张",
+    "imageFailure": "{arg0}：{arg1}",
+    "syncPreparing": "正在同步预制体与实例……",
+    "syncTemplate": "已同步到预制体，更新 {arg0} 张卡片",
+    "syncAll": "同步完成：更新 {arg0} 个实例、{arg1} 张卡片",
+    "syncUnchanged": "没有需要同步的新修改",
+    "aiChanged": "{arg0} 更新了 {arg1} 张卡片",
+    "viewChanges": "查看变更",
+    "changesTitle": "{arg0} 的修改摘要",
+    "changesCount": "涉及 {arg0} 张卡片，显示 {arg1} 项变更",
+    "closeDetails": "关闭变更摘要"
+  },
   "messages": {
     "close": "点击关闭消息",
     "retry": "重试",

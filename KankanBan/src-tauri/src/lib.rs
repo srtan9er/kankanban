@@ -348,6 +348,7 @@ pub fn run() {
             capture::capture_app_window,
             capture::emit_window_inspection,
             image_assets::import_image_assets,
+            image_assets::import_image_batch,
             image_assets::read_image_asset,
             image_assets::read_image_preview,
             image_assets::verify_image_assets,

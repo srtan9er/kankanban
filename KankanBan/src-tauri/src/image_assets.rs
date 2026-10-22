@@ -212,6 +212,51 @@ fn import_images(root: &Path, inputs: Vec<ImageInput>) -> Result<Vec<ImageAsset>
     Ok(images)
 }
 
+#[derive(Serialize)]
+pub struct ImageBatch { images: Vec<ImageAsset>, failures: Vec<String> }
+
+fn import_batch(root: &Path, inputs: Vec<ImageInput>, mut progress: impl FnMut(usize, usize)) -> Result<ImageBatch, String> {
+    if inputs.is_empty() || inputs.len() > 64 { return Err(error("tooMany")); }
+    let count = inputs.len();
+    let mut result = ImageBatch { images: Vec::new(), failures: Vec::new() };
+    let mut total = 0usize;
+    for (index, input) in inputs.into_iter().enumerate() {
+        let label: String = input.name.chars().take(160).collect();
+        let loaded = (|| {
+            if total >= MAX_BATCH_BYTES { return Err(error("tooLarge")); }
+            let name = checked_name(&input.name)?;
+            let bytes = match (input.base64, input.path) {
+                (Some(encoded), None) => {
+                    if encoded.len() > ((MAX_IMAGE_BYTES + 2) / 3) * 4 { return Err(error("tooLarge")); }
+                    base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|_| error("invalidInput"))?
+                }
+                (None, Some(path)) => bounded_read(Path::new(&path), MAX_IMAGE_BYTES, true)?,
+                _ => return Err(error("invalidInput")),
+            };
+            total = total.checked_add(bytes.len()).ok_or_else(|| error("tooLarge"))?;
+            if total > MAX_BATCH_BYTES { return Err(error("tooLarge")); }
+            store_image(root, &bytes, &name)
+        })();
+        match loaded {
+            Ok(image) => result.images.push(image),
+            Err(reason) => result.failures.push(crate::i18n::text("feedback.imageFailure", &[("arg0", label), ("arg1", reason)])),
+        }
+        progress(index + 1, count);
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn import_image_batch(app: tauri::AppHandle, window: tauri::WebviewWindow, inputs: Vec<ImageInput>, feedback_id: String, progress_token: String) -> Result<ImageBatch, String> {
+    crate::desktop::require_main(&window)?;
+    if feedback_id.len() > 200 || progress_token.is_empty() || progress_token.len() > 128 { return Err(error("invalidInput")); }
+    let root = crate::desktop::root(&app)?;
+    run_image_work(move || import_batch(&root, inputs, |done, total| {
+        use tauri::Emitter;
+        let _ = window.emit("kkb:image-import-progress", serde_json::json!({"id": feedback_id, "token": progress_token, "done": done, "total": total}));
+    })).await
+}
+
 #[tauri::command]
 pub async fn read_image_asset(app: tauri::AppHandle, window: tauri::WebviewWindow, asset_id: String) -> Result<String, String> {
     if window.label() != "main" && crate::card_of_label(window.label()).filter(|id| !id.is_empty()).is_none() { return Err(error("invalidWindow")); }
@@ -273,7 +318,7 @@ fn checked_share_path(path: PathBuf) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub async fn save_share_package(app: tauri::AppHandle, window: tauri::WebviewWindow, data: String, name: String) -> Result<bool, String> {
+pub async fn save_share_package(app: tauri::AppHandle, window: tauri::WebviewWindow, data: String, name: String) -> Result<Option<String>, String> {
     crate::desktop::require_main(&window)?;
     if data.len() > MAX_BATCH_BYTES { return Err(error("shareTooLarge")); }
     use tauri_plugin_dialog::DialogExt;
@@ -281,11 +326,11 @@ pub async fn save_share_package(app: tauri::AppHandle, window: tauri::WebviewWin
         let name = checked_name(&name)?;
         let selected = app.dialog().file().set_parent(&window).set_title(error("saveShareTitle"))
             .set_file_name(name).add_filter(error("shareFilter"), &["kkbpack"]).blocking_save_file();
-        let Some(selected) = selected else { return Ok(false); };
+        let Some(selected) = selected else { return Ok(None); };
         let path = checked_share_path(selected.into_path().map_err(io_error)?)?;
         let parent = path.parent().ok_or_else(|| error("shareInvalidPath"))?;
         if !parent.is_dir() || linked(&fs::symlink_metadata(parent).map_err(io_error)?) { return Err(error("shareInvalidPath")); }
-        atomic_write(&path, data.as_bytes(), true)?; Ok(true)
+        atomic_write(&path, data.as_bytes(), true)?; Ok(Some(crate::desktop::display_path(&path)))
     }).await.map_err(io_error)?
 }
 
@@ -323,6 +368,18 @@ mod tests {
         let mut bytes = Cursor::new(Vec::new());
         image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(3, 2, image::Rgba([12, 99, 80, 100])))
             .write_to(&mut bytes, image::ImageFormat::Png).unwrap(); bytes.into_inner()
+    }
+
+    #[test]
+    fn batch_keeps_valid_images_and_reports_each_attempt_in_order() {
+        let dir = TestDir::new();
+        let encoded = base64::engine::general_purpose::STANDARD.encode(png());
+        let inputs = vec![ImageInput { name: "first.png".into(), base64: Some(encoded.clone()), path: None }, ImageInput { name: "bad.png".into(), base64: Some("invalid".into()), path: None }, ImageInput { name: "last.png".into(), base64: Some(encoded), path: None }];
+        let mut progress = Vec::new();
+        let batch = import_batch(&dir.0, inputs, |done, total| progress.push((done, total))).unwrap();
+        assert_eq!(batch.images.len(), 2);assert_eq!(batch.failures.len(), 1);assert!(batch.failures[0].contains("bad.png"));
+        assert_eq!(progress, vec![(1, 3), (2, 3), (3, 3)]);
+        assert!(import_batch(&dir.0, Vec::new(), |_, _| {}).is_err());
     }
 
     #[test]
