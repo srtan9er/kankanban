@@ -214,7 +214,7 @@ fn save_windows_with_pins(app: &tauri::AppHandle, windows: impl IntoIterator<Ite
         let scale=window.scale_factor().map_err(|error|error.to_string())?;
         let value=prefs.entry(window.label().to_owned()).or_insert(WindowPrefs{x:position.x,y:position.y,width:size.width as f64/scale,height:size.height as f64/scale,collapsed:false,pinned:false});
         value.x=position.x;value.y=position.y;
-        if !value.collapsed {value.width=size.width as f64/scale;value.height=size.height as f64/scale;}
+        remember_window_size(value,size.width as f64/scale,size.height as f64/scale);
     }
     if let Some(pins)=pins {for (label,pinned) in pins {if let Some(value)=prefs.get_mut(label){value.pinned=*pinned;}}}
     let bytes=serde_json::to_vec_pretty(&*prefs).map_err(|error|error.to_string())?;
@@ -283,6 +283,10 @@ pub async fn reload_workspace(app: tauri::AppHandle, window: tauri::WebviewWindo
 pub async fn window_preferences(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Option<WindowPrefs> {
     app.state::<DesktopState>().prefs.lock().ok().and_then(|p| p.get(window.label()).cloned())
 }
+fn remember_window_size(value:&mut WindowPrefs,width:f64,height:f64){
+    value.width=width;if !value.collapsed {value.height=height;}
+}
+fn resized_height(height:f64,min:f64,max:f64,collapsed:bool)->f64{if collapsed {38.0}else{height.clamp(min,max)}}
 #[tauri::command]
 pub async fn set_note_mode(app: tauri::AppHandle, window: tauri::WebviewWindow, collapsed: Option<bool>, pinned: Option<bool>) -> Result<(), String> {
     crate::window_chain_runtime::with_window_effects(&app,||set_note_mode_inner(&app,&window,collapsed,pinned)).await
@@ -343,7 +347,8 @@ pub async fn resize_note(app: tauri::AppHandle, window: tauri::WebviewWindow, wi
     let max_w = area.map(|s| s.width as f64 / scale).unwrap_or(1600.0).max(min_w);
     let min_h = minimum_height(&app, &window);
     let max_h = area.map(|s| s.height as f64 / scale).unwrap_or(1200.0).max(min_h);
-    window.set_size(LogicalSize::new(width.clamp(min_w, max_w), height.clamp(min_h, max_h))).map_err(|e| e.to_string())?;
+    let collapsed=app.state::<DesktopState>().prefs.lock().map_err(|e|e.to_string())?.get(window.label()).is_some_and(|p|p.collapsed);
+    window.set_size(LogicalSize::new(width.clamp(min_w, max_w), resized_height(height,min_h,max_h,collapsed))).map_err(|e| e.to_string())?;
     crate::window_chain_runtime::reflow(&app,window.label(),finish.unwrap_or(true))?;
     if finish.unwrap_or(true) {save_windows(&app,std::iter::once(window))?;} Ok(())
     }).await
@@ -405,6 +410,16 @@ pub async fn open_link(url: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn collapsed_resize_remembers_width_without_destroying_expanded_height(){
+        let mut value=WindowPrefs{x:0,y:0,width:300.0,height:640.0,collapsed:true,pinned:false};
+        remember_window_size(&mut value,420.0,38.0);
+        assert_eq!(value.width,420.0);assert_eq!(value.height,640.0);
+        assert_eq!(resized_height(250.0,38.0,1200.0,true),38.0);
+        value.collapsed=false;remember_window_size(&mut value,450.0,700.0);
+        assert_eq!(value.width,450.0);assert_eq!(value.height,700.0);
+        assert_eq!(resized_height(20.0,240.0,1200.0,false),240.0);
+    }
     #[test]
     fn card_and_board_minima_include_scrollbars_and_chrome() {
         assert_eq!(note_min_width(), 222.0);

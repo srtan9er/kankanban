@@ -24,6 +24,7 @@ import {orderedDrop,showOrderedMarker} from './ordered-drop.ts';
 import {useScrollMemory} from './scroll-memory.ts';
 import {useManagerDrag} from './useManagerDrag.ts';
 import {useWindowResize} from './useWindowResize.ts';
+import {useWindowFontScale} from './useWindowFontScale.ts';
 import {CardBodyEditor,type CardBodyEditorHandle} from './CardBodyEditor.tsx';
 import type {BodyEditPoint} from './body-edit-position.ts';
 import {MarkdownEditor} from './MarkdownEditor.tsx';
@@ -216,6 +217,8 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
     return()=>{document.removeEventListener(LOCAL_EDITOR_HISTORY,local);document.removeEventListener('beforeinput',before,true);document.removeEventListener('input',input,true);};
   });
   const fire = (action: Request): void => { void send(action).catch(() => undefined); };
+  const fontWindowId=windowId??'main';
+  useWindowFontScale(JSON.stringify([c.session.root,fontWindowId]),c.view.windowFontScales?.[fontWindowId],scale=>send({kind:'window-font-scale',windowId:fontWindowId,scale}),setError);
   const acceptImages=async(inputs:ImageImportInput[],position?:ImageInsertion):Promise<void>=>{
     await prepareEditors();
     let id=editing?.id ?? alive?.id ?? (selected && !isBuiltin(selected)?selected:null);
@@ -420,7 +423,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
         <button className="manager-pin" disabled={managerControlBusy} aria-pressed={managerPinned} aria-label={uiText(managerPinned?'webview/PrototypeNote.text006':'webview/PrototypeNote.text007')} title={uiText(managerPinned?'webview/PrototypeNote.text006':'webview/PrototypeNote.text007')} onClick={()=>void managerWindowAction('pin')}><Icon name={managerPinned?'pin':'pinOff'}/></button>
         <button className="manager-minimize" disabled={managerControlBusy} aria-label={uiText('windowControls.minimize')} title={uiText('windowControls.minimize')} onClick={()=>void managerWindowAction('minimize')}><Icon name="minimize"/></button>
         <button className="manager-close" disabled={managerControlBusy} aria-label={uiText('windowControls.closeApp')} title={uiText('windowControls.closeApp')} onClick={close}><Icon name="close"/></button>
-      </div><div className="manager-tabs toolbar-capsule">{[['manager',uiText("webview/WorkspaceApp.text017")]].map(([id,title]) => <button key={id} className={location===id && panel==='cards'?'active':''} onClick={() => navigate(id!)}>{title}</button>)}<button className={panel==='extensions'?'active':''} onClick={()=>setPanel('extensions')}>{uiText("extensions.tab")}</button><button onClick={()=>setPanel('settings')}>{uiText("webview/WorkspaceApp.text024")}</button></div></div>}
+      </div>{managerCollapsed && <button className="window-resize-handle collapsed-resize-handle" aria-label={uiText('webview/PrototypeNote.text020')} title={uiText('webview/PrototypeNote.text020')} onPointerDown={resizeWindow}/>}<div className="manager-tabs toolbar-capsule">{[['manager',uiText("webview/WorkspaceApp.text017")]].map(([id,title]) => <button key={id} className={location===id && panel==='cards'?'active':''} onClick={() => navigate(id!)}>{title}</button>)}<button className={panel==='extensions'?'active':''} onClick={()=>setPanel('extensions')}>{uiText("extensions.tab")}</button><button className={panel==='settings'?'active':''} aria-pressed={panel==='settings'} onClick={()=>setPanel('settings')}>{uiText("webview/WorkspaceApp.text024")}</button></div></div>}
       <header className="topbar"><div className="breadcrumb-bar">{!cardId ? <WorkspaceHistoryButton current={c.session.root} busy={workspaceBusy || !switchWorkspace} switchTo={switchRecentWorkspace}/> : <span className="muted">{uiText("webview/WorkspaceApp.text025")}</span>}<div className="card-action-tools toolbar-capsule">{!cardId && panel==='cards' && alive && !isBuiltin(alive.id) && cardMenuButton}{panel==='cards' && alive && !isBuiltin(alive.id) && <button className="share-card-button" aria-label={uiText("share.export")} title={uiText("share.export")} onClick={()=>fire({kind:"share-export",id:alive.id})}><Icon name="share"/></button>}</div><div className="window-drag-space" />{panel==='cards' && alive && <PrefabSyncButtons card={alive} send={send}/>}</div>
         {cardId && <button className="icon-button" aria-label={uiText("webview/WorkspaceApp.text026")} onClick={close}><Icon name="close"/></button>}
         {!cardId && <div className="workspace-location"><button className="workspace-path" disabled={workspaceBusy || !switchWorkspace} title={c.session.root} onClick={()=>void chooseWorkspace()}>{c.session.root}</button><button className="workspace-reset" disabled={workspaceBusy || !switchWorkspace} aria-label={uiText("webview/WorkspaceApp.resetWorkspace")} title={uiText("webview/WorkspaceApp.resetWorkspace")} onClick={()=>void clearWorkspace()}><Icon name="close"/></button></div>}</header>
@@ -435,7 +438,7 @@ export function WorkspaceApp({ controller: c, cardId, windowId=cardId, request, 
       <HistoryNotification notice={c.historyNotice} manager={!cardId}/>
       <footer className="workspace-footer"><span><i className={c.error ? 'status-dot error' : 'status-dot'} />{dropHint || (c.busy ? uiText("webview/WorkspaceApp.text086") : c.status)}</span><span>{cardId ? uiText("webview/WorkspaceApp.text087") : uiText("webview/WorkspaceApp.managerKeyboardHint")}</span></footer>
     </main>
-    {!cardId && <button className="window-resize-handle" aria-label={uiText('webview/PrototypeNote.text020')} title={uiText('webview/PrototypeNote.text020')} onPointerDown={resizeWindow}/>}
+    {!cardId && !managerCollapsed && <button className="window-resize-handle" aria-label={uiText('webview/PrototypeNote.text020')} title={uiText('webview/PrototypeNote.text020')} onPointerDown={resizeWindow}/>}
     {menu && target && !isBuiltin(menu.id) && <><div className="menu-backdrop" onClick={() => setMenu(null)} /><div data-scroll-owner={`menu:${menu.id}`} className="action-menu" style={{ left: Math.max(8, menu.x), top: Math.max(8, menu.y) }} role="menu">
       <div className="layout-choices">{layouts.map(([value, label]) => <button key={value} role="menuitemradio" aria-checked={(rendererOf(state, menu.id) === 'tabs' ? 'plain' : rendererOf(state, menu.id)) === value} className={(rendererOf(state, menu.id) === 'tabs' ? 'plain' : rendererOf(state, menu.id)) === value ? 'active' : ''} onClick={() => { fire({kind:'layout',id:menu.id,layout:value}); setMenu(null); }}>{label}</button>)}</div>
     </div></>}

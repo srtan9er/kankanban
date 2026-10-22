@@ -433,6 +433,12 @@ html.resizing-note #root,html.resizing-note #root *{cursor:nwse-resize!important
 .workspace-app { position:relative; }
 #root .window-resize-handle { position:absolute; right:calc(var(--card-radius) * .3); bottom:calc(var(--card-radius) * .3); width:18px; height:18px; min-width:18px; padding:0; border:0; border-radius:0; background:var(--palette-handle); z-index:2147483000; touch-action:none; cursor:nwse-resize!important; }
 #root .window-resize-handle:hover { background:var(--palette-accent); }
+#root .window-resize-handle.collapsed-resize-handle { position:absolute; right:6px; top:9px; bottom:auto; width:18px; height:18px; }
+#root .note-title-row:has(.collapsed-resize-handle) .window-control-group { right:30px; }
+#root .note-title-row:has(.collapsed-resize-handle) .title { padding-right:140px; }
+#root .proto-note .note-title-row .title { padding-block:0; }
+#root .manager-shell[data-manager-collapsed=true] .manager-navigation { position:relative; padding-right:32px; }
+#root .manager-shell .manager-tabs button.active { color:var(--palette-accent); border-color:var(--palette-accent); background:var(--palette-accent-tint-90); }
 #root .horizontal-regions .child-region-resizer { width:calc(100% - 24px); right:24px; }
 #root .vertical-regions .child-region-resizer { height:calc(100% - 24px); bottom:24px; }
 

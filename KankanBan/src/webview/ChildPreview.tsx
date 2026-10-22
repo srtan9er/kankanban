@@ -38,8 +38,9 @@ export function ChildPreview({text,full,deleteButton}:{text:string;full:boolean;
   const observer=new ResizeObserver(schedule);observer.observe(element);observer.observe(card);if(title)observer.observe(title);
   const fontsChanged=()=>{clearCache();prepared.current=null;last.current='';schedule();};
   document.fonts?.addEventListener('loadingdone',fontsChanged);if(document.fonts?.status==='loading')void document.fonts.ready.then(()=>{if(!disposed)fontsChanged();});
+  document.documentElement.addEventListener('kkb:theme-change',fontsChanged);
   last.current='';measure();
-  return()=>{disposed=true;observer.disconnect();if(frame!==null)cancelAnimationFrame(frame);document.fonts?.removeEventListener('loadingdone',fontsChanged);};
+  return()=>{disposed=true;observer.disconnect();if(frame!==null)cancelAnimationFrame(frame);document.fonts?.removeEventListener('loadingdone',fontsChanged);document.documentElement.removeEventListener('kkb:theme-change',fontsChanged);};
  },[text,full,canDelete]);
  return <div ref={host} className="child-preview" data-layout={model?'pretext':'fallback'} style={model?{height:model.height}:undefined}>
   {text && (model?<p className="task-preview pretext-preview">{model.lines.map((line,i)=><span className="preview-line" key={i} style={{width:line.slotWidth,height:model.lineHeight,lineHeight:`${model.lineHeight}px`}}>{line.text || '\u00a0'}</span>)}</p>:<p className="task-preview preview-fallback">{text}</p>)}

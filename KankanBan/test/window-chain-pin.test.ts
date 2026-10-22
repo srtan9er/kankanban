@@ -30,6 +30,10 @@ async function fixture({extension=false,pinned=false,deferInitial=false,deferMod
  return {host,label,listeners,removed,unmount:async()=>{await act(async()=>root.unmount());mounted=false;},notify:async(value:unknown)=>act(async()=>callbacks.get(listeners.get('kkb:window-chain-pin')?.handler??-1)?.({payload:value})),reply:async(value:Preferences)=>act(async()=>initialReply?.(value)),finishMode:async()=>act(async()=>modeReply?.()),close:async()=>{if(mounted)await act(async()=>root.unmount());host.remove();for(const [record,key,value] of [[globalRecord,'__TAURI_INTERNALS__',previousGlobal],[windowRecord,'__TAURI_INTERNALS__',previousWindow],[windowRecord,'__TAURI_EVENT_PLUGIN_INTERNALS__',previousEvents]] as const){if(value===undefined)delete record[key];else record[key]=value;}}};
 }
 
+for(const extension of [false,true])test(`${extension?'extension':'card'} collapsed title retains its resize handle`,async()=>{
+ const f=await fixture({extension});try{await act(async()=>f.host.querySelector<HTMLButtonElement>('.collapse')!.click());assert.ok(f.host.querySelector('.note-title-row .window-resize-handle'));assert.equal(f.host.querySelector('.window-resize-handle')!.classList.contains('collapsed-resize-handle'),true);}finally{await f.close();}
+});
+
 for(const extension of [false,true])test(`${extension?'extension':'card'} pin controls follow only their scoped native chain event and unregister on dispose`,async()=>{
  const f=await fixture({extension});try{
   const pin=f.host.querySelector<HTMLButtonElement>('.pin')!;assert.equal(pin.classList.contains('off'),true);assert.equal(pin.title,uiText('webview/PrototypeNote.text007'));

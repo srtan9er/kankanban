@@ -1,4 +1,5 @@
 import {validCanvasView,type CanvasView} from './canvas-view.ts';
+import {readWindowFontScales} from './window-font-scale.ts';
 import {readCardBlockFolds,type CardBlockFolds} from './block-folds.ts';
 import {savedSnapDistance} from './window-snap.ts';
 import {isSkin,type SkinId} from './skins.ts';
@@ -52,6 +53,7 @@ export const DEFAULT_CARD_RADIUS = 10;
 export const MAX_CARD_RADIUS = 40;
 
 export type ViewState = {
+  windowFontScales?:Record<string,number>;
   cardBlockFolds?:CardBlockFolds;
   canvasViews?:Record<string,Record<string,CanvasView>>;
   windowSnapDistance?:number;
@@ -212,6 +214,7 @@ export function isWindowOpen(view: ViewState, windowId: CardId): boolean {
 
 /** 磁盘上的形状 —— 用宽松类型读，因为要容忍**旧版本**的文件。 */
 type StoredViewState = {
+  windowFontScales?:unknown;
   cardBlockFolds?:unknown;
   canvasViews?:unknown;
   windowSnapDistance?:unknown;
@@ -255,6 +258,7 @@ export function readViewState(root: string, ops: FsOps = defaultFsOps()): ViewSt
 
   return {
     version: 2,
+    ...(parsed.windowFontScales===undefined?{}:{windowFontScales:readWindowFontScales(parsed.windowFontScales)}),
     ...(parsed.cardBlockFolds===undefined?{}:{cardBlockFolds:readCardBlockFolds(parsed.cardBlockFolds)}),
     ...(parsed.canvasViews===undefined?{}:{canvasViews:readCanvasViews(parsed.canvasViews)}),
     ...(parsed.windowSnapDistance===undefined?{}:{windowSnapDistance:savedSnapDistance(parsed.windowSnapDistance)}),

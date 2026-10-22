@@ -2,6 +2,7 @@ import {ScopedHistory,type HistoryDirection,type HistoryNotice} from '../core/sc
 import {validBlockKey,rebaseBlockFolds} from '../core/block-folds.ts';
 import {validCanvasView,type CanvasView} from '../core/canvas-view.ts';
 import {validSnapDistance} from '../core/window-snap.ts';
+import {validWindowFontScale} from '../core/window-font-scale.ts';
 import {undoPreview,type UndoPreview} from '../core/undo-preview.ts';
 import {callTool,validateToolCall} from '../mcp/tools.ts';
 import {readCard,setField} from '../core/workspace.ts';
@@ -33,6 +34,7 @@ import type { AsyncFsOps } from '../platform/async-fs-ops.ts';
 
 export type Request = {kind:'history';direction:HistoryDirection;scope:string|null;expectedEventId?:string} | {kind:'canvas-view';windowId:string;cardId:string;view:CanvasView} | {kind:'window-snap-distance';distance:number} | {kind:'theme';theme:string} | {kind:"extension-control";id:string;method:"install"|"enable"|"disable"|"uninstall"|"configure";config?:Record<string,unknown>} | {kind:"extension-invoke";id:string;method:string;args:Record<string,unknown>} | {kind:"extension-job";jobId:number} | {kind:"extension-result";id:string;method:string;jobId:number;actor:Actor;result:unknown} | Action | {kind:'images-import';id:string;inputs:ImageImportInput[];offset?:number;beforeContent?:string} | {kind:'share-export';id:string} | {kind:'share-import';parent:string|null} | {kind:'window-state';windowLabel:string;changes:Record<string,unknown>} | {kind:'workspace';path:string|null} | {kind:'mcp';tool:string;args:Record<string,unknown>;context?:McpContext|undefined} | {kind:'signature';name:string} | {kind:'tutorial'} | {kind:'skin';skin:SkinId} | {kind:'interaction';canvasDragBindings:CanvasDragBindings} | { kind: 'appearance'; cardRadius: number } | { kind: 'window'; id: string; open: boolean } | { kind: 'close-all' } | { kind: 'float'; id: string }
   | {kind:'markdown-editor-options';options:Partial<MarkdownEditorOptions>}
+  | {kind:'window-font-scale';windowId:string;scale:number}
   | { kind: 'view'; id: string; blockFold?:{key:string;collapsed:boolean}; cardId?:string; layout?:import('../core/types.ts').Layout; focus?: string; contentHeight?: number; childArea?: { width: number; height: number } };
 export type Snapshot = { cards: [string, Session['state']['cards'] extends Map<string, infer V> ? V : never][];
   children: [string, Session['state']['children'] extends Map<string, infer V> ? V : never][];
@@ -224,6 +226,9 @@ export class WorkspaceController {
         const card=this.session.state.cards.get(request.cardId);
         if(!card||card.deleted||rendererOf(this.session.state,request.cardId)!=='plane'||typeof request.windowId!=='string'||request.windowId.length>220||!validCanvasView(request.view))throw new Error(uiText('drawing.invalid'));
         const views=this.view.canvasViews??{};this.view={...this.view,canvasViews:{...views,[request.windowId]:{...views[request.windowId],[request.cardId]:structuredClone(request.view)}}};
+      } else if(request.kind==='window-font-scale'){
+        if(typeof request.windowId!=='string'||!request.windowId.length||request.windowId.length>220||!validWindowFontScale(request.scale))throw new Error(uiText('windowControls.invalidFontScale'));
+        this.view={...this.view,windowFontScales:{...this.view.windowFontScales,[request.windowId]:request.scale}};
       } else if(request.kind==='window-snap-distance'){
         if(!validSnapDistance(request.distance))throw new Error(uiText('windowSnap.invalid'));
         if(desktopExecute)await desktopExecute('window-snap-distance',{distance:request.distance});

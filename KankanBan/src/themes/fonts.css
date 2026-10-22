@@ -3,6 +3,7 @@
  --kkb-mono-family:monospace;
  --md-heading-family:var(--md-font-family);
 }
+body { font-size:16px; }
 :where(code,pre,kbd,samp,tt) {
  font-family:var(--md-mono-family,var(--kkb-mono-family));
 }
