@@ -10,5 +10,7 @@
   "managerPadding": 44,
   "sidebarWidth": 232,
   "windowBorder": 4,
+  "windowResizeSquare": 18,
+  "windowResizeGap": 6,
   "boardMainChromeHeight": 500
 }

@@ -44,6 +44,14 @@ test('collapsed manager keeps the resize handle at the end of its title bar',asy
  const f=await fixture();try{await f.click('.manager-collapse');const grip=f.host.querySelector('.window-resize-handle');assert.ok(grip?.closest('.manager-navigation'));assert.ok(grip?.classList.contains('collapsed-resize-handle'));}finally{await f.close();}
 });
 
+test('folded title bars reserve an appended square rather than shifting their existing controls',()=>{
+ const css=readFileSync(new URL('../src/webview/workspace.css',import.meta.url),'utf8');
+ assert.match(css,/\.note-title-row:has\(\.collapsed-resize-handle\)\s*\{[^}]*width:calc\(100% - var\(--window-resize-square\) - var\(--window-resize-gap\)\)/);
+ assert.match(css,/\.collapsed-resize-handle\s*\{[^}]*right:calc\(-1 \* var\(--window-resize-square\)\)/);
+ assert.doesNotMatch(css,/\.note-title-row:has\(\.collapsed-resize-handle\) \.window-control-group\s*\{[^}]*right:/);
+ assert.match(css,/manager-shell\[data-manager-collapsed=true\] \.manager-navigation\s*\{[^}]*width:calc\(100% - var\(--window-resize-square\) - var\(--window-resize-gap\)\)/);
+});
+
 test('Ctrl wheel changes this window page scale and ordinary wheel stays available',async()=>{
  const f=await fixture();try{
   const shell=f.host.querySelector<HTMLElement>('.workspace-app')!,plain=new window.WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-120});
