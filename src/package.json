@@ -1,0 +1,7 @@
+{
+  "name": "kankanban-hci-talk",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "reveal.js": "6.0.2" }
+}

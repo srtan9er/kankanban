@@ -1,0 +1,354 @@
+<section class="harbor cover" data-title="看看板 KankanBan">
+  <img class="art" src="art/together.webp" alt="">
+  <p class="course">人机交互系统课程设计</p>
+  <h1>看看板</h1>
+  <p class="wordmark">KankanBan</p>
+  <p class="subtitle">当我和 Agent 共用一张看板</p>
+  <aside class="notes">我做这个软件最初的理由很简单。实际开发的时候，我需要一块自己每天愿意打开的看板。后来我发现，和我一起做事的还有 AI。我要看屏幕、用鼠标，它却完全可以通过另一套接口来操作同一份数据。于是我想把这两件事放进同一个软件里试试。</aside>
+</section>
+
+<section class="index" data-title="目录">
+  <div><p class="course">KankanBan</p><h2>目录</h2></div>
+  <nav aria-label="章节目录">
+    <a href="#/2" data-jump="1"><span>01</span><b>简介</b><small>从桌面便签到项目看板</small></a>
+    <a href="#/4" data-jump="2"><span>02</span><b>为什么要做</b><small>从开发进度到人和 Agent 的协作</small></a>
+    <a href="#/13" data-jump="3"><span>03</span><b>具体介绍</b><small>记下想法，安排进度，交给 Agent</small></a>
+    <a href="#/27" data-jump="4"><span>04</span><b>实战应用</b><small>回到真实开发项目</small></a>
+  </nav>
+  <aside class="notes">我先介绍看看板，再借周末出游这件小事，讲讲我为什么要做它。最后切到真实项目。
+
+【放映】点章节可跳转，按 M 回目录。按 S 打开讲稿，点击截图放大。</aside>
+</section>
+
+<section class="harbor closing" data-title="简介" data-chapter="1">
+  <img class="art" src="art/paper.webp" alt="">
+  <p class="course">01</p>
+  <h2>简介</h2>
+  <p class="subtitle">从桌面便签到项目看板</p>
+  <aside class="notes">先看一张最普通的桌面便签。</aside>
+</section>
+
+<section class="split standard" data-title="从桌面便签到项目看板">
+  <div class="copy">
+    <h2>从一张便签开始，<br>慢慢长成看板</h2>
+    <p>看看板是一款本地桌面软件。我用它记零散的想法，也用它管理项目进度。</p>
+    <p>一张卡里可以写正文、放图片，也可以放进更多卡片。</p>
+    <p>我和 AI 助手共用<b>同一张卡</b>。</p>
+  </div>
+  <img class="screen" src="screens/coasthome.png" alt="卡片管理器里并列的项目看板、灵感台、预制体库和周末出游便签">
+  <aside class="notes">请看右边，最上面有项目看板、灵感台和预制体库。下面是一张普通便签。它可以一直很简单，也可以有自己的子卡，等需要追踪进度时再排成看板。Agent 是能调用工具执行动作的 AI 助手。看看板给它留了一个专门的入口。</aside>
+</section>
+
+<section class="harbor closing" data-title="为什么要做" data-chapter="2">
+  <img class="art" src="art/meeting.webp" alt="">
+  <p class="course">02</p>
+  <h2>为什么要做</h2>
+  <p class="subtitle">管理项目进度，和 Agent 协作</p>
+  <aside class="notes">我起初只想弄清楚项目做到了哪一步。后来，Agent 也开始动手改同一份计划。</aside>
+</section>
+
+<section class="split wide-shot" data-title="开发进度需要一个看得见的归处">
+  <div class="copy">
+    <h2>我需要看清<br>项目进度</h2>
+    <p>开发时隔一天再回来，我想一眼看出哪些事做完了，哪些还在等人。</p>
+    <p>比如周末出游，朋友说过「车票我来订」。第二天我只记得这句话。</p>
+    <p class="answer">看板上还写着「进行中」，正在等小林确认人数。</p>
+  </div>
+  <img class="screen" src="screens/coastoutings.png" alt="海边一日游看板。订回程车票在进行中，卡片上写着等小林确认人数">
+  <aside class="notes">一句「我来订」很容易被记成「已经订了」。中间那张卡把两件事分开了。列告诉我进度，正文写下为什么还没结束。
+
+我原本需要的就是这样一块看板。学完人机交互，再回头看生成式软件工程，我又多了一个问题。要是 Agent 也能改进度，软件该怎么协调我们？我顺着这个问题找到了一篇三十年前的论文。</aside>
+</section>
+
+<section class="relation pair" data-title="1996 年的旅行规划窗口">
+  <h2>1996 年，人与代理一起选航班</h2>
+  <div class="map" role="img" aria-label="人操作旅行规划应用">
+    <span class="agent" data-id="agent" aria-hidden="true">Agent</span>
+    <span class="human" data-id="human">人</span>
+    <span class="machine" data-id="machine">应用</span>
+    <i class="ah" data-id="ah"></i><i class="hm" data-id="hm"></i>
+  </div>
+  <p class="caption">在 Charles Rich 的原型里，人可以拖动滑块，调整出发时间。</p>
+  <p class="sources"><a href="https://homepages.cwi.nl/~steven/sigchi/bulletin/1996.1/rich.html" target="_blank" rel="noopener noreferrer">Rich · SIGCHI Bulletin 1996 · 图 1、3、4</a></p>
+  <aside class="notes">这篇文章发表在 1996 年的 SIGCHI Bulletin。当时已经有能在特定领域协助人的软件代理。Rich 用旅行规划系统研究人和代理怎么一起工作。为了讲清楚图里的关系，我把它拆成三步。</aside>
+</section>
+
+<section class="relation chain" data-title="代理给人提建议">
+  <h2>条件太多，航班一个也没剩下</h2>
+  <div class="map" role="img" aria-label="代理和人沟通，由人操作应用">
+    <span class="agent" data-id="agent">Agent</span>
+    <span class="human" data-id="human">人</span>
+    <span class="machine" data-id="machine">应用</span>
+    <i class="ah" data-id="ah"></i><i class="hm" data-id="hm"></i>
+  </div>
+  <p class="caption">假如代理建议我晚一点出发，我可以自己去调滑块。</p>
+  <p class="sources"><a href="https://homepages.cwi.nl/~steven/sigchi/bulletin/1996.1/rich.html" target="_blank" rel="noopener noreferrer">Rich · SIGCHI Bulletin 1996 · 图 1、3、4</a></p>
+  <aside class="notes">这是我用来说明分工的假设情形。最初用生成式 AI 的时候，我经常这样来回搬运信息。把条件讲给 AI，再把它的建议手动填回软件。此时真正操作应用的仍然只有我。</aside>
+</section>
+
+<section class="relation triangle" data-title="人与代理共同操作应用">
+  <h2>代理也有一只会指路的手</h2>
+  <div class="map" role="img" aria-label="人和代理彼此沟通，都能操作同一应用。三角关系据 Rich 图 1 简化">
+    <span class="agent" data-id="agent">Agent</span>
+    <span class="human" data-id="human">人</span>
+    <span class="machine" data-id="machine">应用</span>
+    <i class="ah" data-id="ah"></i><i class="hm" data-id="hm"></i><i class="am"></i>
+    <strong>协作</strong>
+  </div>
+  <p class="caption">代理用手形光标指向按钮。人点一下代理的头像，就能收回控制权。</p>
+  <p class="sources"><a href="https://homepages.cwi.nl/~steven/sigchi/bulletin/1996.1/rich.html" target="_blank" rel="noopener noreferrer">据 Rich（1996）图 1 简化，输入权机制见图 4</a></p>
+  <aside class="notes">这个系统里有一个我很喜欢的细节。代理想引起注意时，会挥挥手。它可以指着按钮询问用户，但主窗口不会因为这个问题被锁住。
+
+人和代理各有光标，同时只有一方可以输入。人随时可以点头像把控制权拿回来。Rich 还提出代理应能直接查询应用状态。三十年前，三角关系和控制权的问题就已经摆在这里了。</aside>
+</section>
+
+<section class="lineage" data-title="从共享窗口到共同计划">
+  <h2>从共用窗口到共同制定计划</h2>
+  <dl class="reading">
+    <dt>1998–99</dt><dd><b>分工可以写进计划</b><p>COLLAGEN 维护共同计划。Horvitz 提出，意图不清时可以直接问人。</p></dd>
+    <dt>2024</dt><dd><b>代理可以直接调用接口</b><p>AXIS 优先使用 API，减少逐个寻找和点击界面控件的步骤。</p></dd>
+    <dt>2025</dt><dd><b>人可以中途接手</b><p>Magentic-UI 支持共同规划、交接任务，也可以在关键动作前请人确认。</p></dd>
+  </dl>
+  <p class="sources"><a href="https://www.merl.com/publications/TR97-21a" target="_blank" rel="noopener noreferrer">COLLAGEN</a>　 /　<a href="https://www.microsoft.com/en-us/research/publication/principles-mixed-initiative-user-interfaces/" target="_blank" rel="noopener noreferrer">Horvitz · CHI 1999</a>　 /　<a href="https://arxiv.org/abs/2409.17140" target="_blank" rel="noopener noreferrer">AXIS · arXiv</a>　 /　<a href="https://arxiv.org/abs/2507.22358" target="_blank" rel="noopener noreferrer">Magentic-UI · arXiv</a></p>
+  <aside class="notes">用订票来理解这三步。先约好谁查车次、谁决定时间。接着，助手可以直接问软件车票状态。最后，就算软件知道我要去哪儿，确认购票这一步也可以留给我。
+
+这些是设计类比。AXIS 研究的重点是接口选择，Magentic-UI 讨论人怎样参与代理的执行。我关心的是，人如果一直在旁边操作，助手怎样察觉变化？</aside>
+</section>
+
+<section class="insight" data-title="人会在 Agent 工作时直接动手">
+  <h2>Agent 还在做，我已经动手改了</h2>
+  <div class="evidence">
+    <div><strong>33.73<span>%</span></strong><p>在 CLEO 的第二项研究中，约三分之一的交互回合里，人和 Agent 同时在工作。</p><small>12 位设计师，共 255 个交互回合</small></div>
+    <div><h3>人会直接修改作品</h3><p>有人调整了间距，有人提前做完了 Agent 计划中的一步。</p>
+    <h3>双方都能看到变化</h3><p>Cocoa 把分工写进共享文档。Ream 让双方都能回看文档中的活动。</p></div>
+  </div>
+  <p class="sources"><a href="https://arxiv.org/abs/2603.02050" target="_blank" rel="noopener noreferrer">CLEO · 2026 预印本</a>　 /　<a href="https://kevinpjk.github.io/assets/pdf/cocoa_chi_2026.pdf" target="_blank" rel="noopener noreferrer">Cocoa · CHI 2026</a>　 /　<a href="https://arxiv.org/abs/2610.09497" target="_blank" rel="noopener noreferrer">Ream · 2026 预印本</a></p>
+  <aside class="notes">这个比例统计的是交互回合，不能解释成三分之一的设计师，也不能推到所有场景。CLEO 在 Figma 中观察设计师，发现人会直接编辑，甚至另做一份副本。
+
+Cocoa 和 Ream 启发我把分工和变化放回工作对象旁边。Ream 的观察范围比看看板更广。看看板把滚动和窗口位置留给个人。</aside>
+</section>
+
+<section class="intervention" data-title="用户在执行中改变目标">
+  <h2>“等等，再加一个人。”</h2>
+  <div class="revision"><p>原计划是订两张回程票。<br>Agent 正准备把这件事标成完成。</p>
+  <p>我刚把人数改成了三人。<br><em>按原计划执行，就少了一张票。</em></p></div>
+  <p class="finding">InterventionBench 测试了 12 个 Agent、2,250 个干预实例。<br>九类干预都让表现下降，其中追加要求最难处理。</p>
+  <p class="sources"><a href="https://aclanthology.org/2026.findings-emnlp.698/" target="_blank" rel="noopener noreferrer">InterventionBench · Findings of EMNLP 2026</a>　 /　<a href="https://arxiv.org/abs/2607.20734" target="_blank" rel="noopener noreferrer">Tack 等 · 2026 预印本</a></p>
+  <aside class="notes">两次操作完全错开，输入权并没有冲突。问题出在决定用的是旧人数。
+
+车票是我举的例子。InterventionBench 在执行中插入用户消息，更换、删减或追加要求。Tack 等人也发现，用户分多轮改变意图，会暴露一次性交代任务看不到的问题。我想把情形再推进一步，人只改卡片，没有发消息呢？</aside>
+</section>
+
+<section class="premise" data-title="看看板的设计问题">
+  <p class="course">我的探索</p>
+  <h2>我在卡片里改了人数，<br>不想再去聊天框说一遍。</h2>
+  <p>看看板发现有新记录没读，就先挡住 Agent 的请求。<br>读完变化，Agent 再判断要继续、改计划，还是回来问我。</p>
+  <aside class="notes">这是我在课上学到的反馈和用户控制问题。人看着屏幕直接改，Agent 调用工具读写。既然应用能看到两边的操作，我想让它承担一部分协调工作。后面会用三次独立的检查，看看它实际拦住了什么。</aside>
+</section>
+
+<section class="harbor closing" data-title="具体介绍" data-chapter="3">
+  <img class="art" src="art/structure.webp" alt="">
+  <p class="course">03</p>
+  <h2>具体介绍</h2>
+  <p class="subtitle">记下想法，安排进度，交给 Agent</p>
+  <aside class="notes">回到周末出游。这次从记下第一条想法开始，一直看到我怎样把其中一件事委托给 Agent。</aside>
+</section>
+
+<section class="duet" data-title="卡片与 Markdown">
+  <h2>先写下一张拍摄清单</h2>
+  <p class="lead">在管理器输入标题，按 Enter 建卡。双击打开，点正文就能写。</p>
+  <div class="twins">
+    <figure><img class="screen" src="screens/coastrich.png" alt="排版后的拍摄清单，有勾选框和可折叠的引用"><figcaption><b>排版</b>　选中文字按 Ctrl+B 加粗，点方框勾选。</figcaption></figure>
+    <figure><img class="screen" src="screens/coastmarkdown.png" alt="同一份清单切换到 Markdown 源码"><figcaption><b>源码</b>　点代码按钮，直接编辑 Markdown。</figcaption></figure>
+  </div>
+  <aside class="notes">我常从一句想法开始，过一会儿把它补成一张清单。两张图用的是同一份正文，编辑完点到外面就会自动保存。Ctrl+I 设斜体，Ctrl+1、2、3 切换标题。代码和引用可以点折角展开。
+
+这张清单用了深色主题，主题和正文排版都可以在设置里调整。</aside>
+</section>
+
+<section class="split materials" data-title="照片、手绘与表格">
+  <div class="copy">
+    <h2>在图上标位置，<br>在表里记分工</h2>
+    <p>把参考图粘进正文，选铅笔，直接在图上标出太阳的位置。</p>
+    <p>按 <b>Ctrl+T</b> 插入表格。填好每个人带什么，按 <b>Ctrl+Enter</b> 保存。</p>
+    <p class="small">误擦了标记，可以按 Ctrl+Z 找回来。</p>
+  </div>
+  <div class="media"><img class="screen" src="screens/picture.png" alt="带手绘折线的日落构图参考"><img class="screen" src="screens/coasttea.png" alt="野餐分工表，小林带野餐垫和饭团，阿宁带热茶"></div>
+  <aside class="notes">左边的折线表示太阳放在哪儿。右边的问题是，谁带了茶，带几个杯子？表格更适合逐行核对。图、表和笔迹都属于卡片。用铅笔按住左键画，右键退出。图片右下角可以拖动缩放，按住 Shift 保持比例。</aside>
+</section>
+
+<section class="split layouts" data-title="卡片树与排列">
+  <div class="copy">
+    <h2>六张子卡，<br>换个摆法</h2>
+    <p>点加号新建子卡，双击进入。点标题下的路径，回到上一层。</p>
+    <p>点排列按钮，切换横列、竖列或瀑布。<b>卡片归属保持不变。</b></p>
+    <p class="small">要改变归属，抓住标题旁的灰色图钉，拖进另一张卡。</p>
+  </div>
+  <div class="gallery">
+    <div class="views"><img class="screen" src="screens/coasttree.png" alt="周末去海边，六张子卡横排在下方"><img class="screen" src="screens/coastside.png" alt="同一批子卡竖排在右侧"><img class="screen" src="screens/coastwaterfall.png" alt="六张子卡按内容高度排成瀑布"></div>
+    <div class="picks live" aria-label="对照同一组子卡">
+      <button aria-pressed="true">横列</button><button aria-pressed="false">竖列</button><button aria-pressed="false">瀑布</button>
+    </div>
+    <p class="printOnly">横列把子卡放在下方，竖列放在右侧。</p>
+  </div>
+  <aside class="notes">我把横列换成竖列，再换成瀑布，「拍摄地点」还在这六张里。横列和竖列把正文留给我，瀑布适合快速浏览。
+
+换排列只改变了显示方式。把任务拖到另一列，含义就不同了。</aside>
+</section>
+
+<section class="split layouts" data-title="把任务拖到另一列">
+  <div class="copy">
+    <h2>拖过一列，<br>进度也跟着变</h2>
+    <p>看板把第一层子卡排成列，每列里的子卡就是任务。</p>
+    <p>饭团装好了。我把「装好饭团」从「进行中」拖到「已完成」。</p>
+    <p class="small">同一张卡换了父卡。进行中的任务从两件变成一件。</p>
+  </div>
+  <div class="gallery">
+    <div class="views"><img class="screen" src="screens/coastpacked.png" alt="野餐准备，装好饭团已在完成列"><img class="screen" src="screens/coastbefore.png" alt="移动之前，装好饭团还在进行中"></div>
+    <div class="picks live" aria-label="移动前后"><button aria-pressed="true">移动后</button><button aria-pressed="false">移动前</button></div>
+  </div>
+  <aside class="notes">刚才换排列，卡还留在原来的父卡里。这次换列，任务属于谁真的变了，协作者也能看到这次移动。列底可以直接输入标题，按回车新建任务。
+
+我还经常只想把几张卡挪到眼前，方便一起看。为此我把移动窗口和移动任务分开了。</aside>
+</section>
+
+<section class="split windows" data-title="窗口链">
+  <div class="copy">
+    <h2>把三张便签<br>临时放在一起</h2>
+    <p>把后一扇窗的左上角靠近前一扇的左下角，吸附后松手。</p>
+    <p><b>拖链头</b>，三扇窗一起走。<br><b>拖中间</b>，只有后两扇跟着走。</p>
+    <p class="small">窗口挪了位置，卡片仍在原来的父卡里。</p>
+  </div>
+  <div class="chainbox"><div class="stack">
+      <img draggable="false" src="screens/coaststation.png" alt="链头，集合地点">
+      <img draggable="false" src="screens/coastsequence.png" alt="中间，拍摄顺序">
+      <img draggable="false" src="screens/coastbus.png" alt="链尾，末班车">
+    </div></div>
+  <aside class="notes">我想一边看拍照顺序，一边记着末班车几点走。把它们排在一起很有用，但我并没有要改行程的意思。
+
+在应用里，拖卡身到桌面可以再开一扇窗。窗口链改变的是桌面位置，关掉中间窗口，前后会重新接上。这里用窗口截图模拟跟随。</aside>
+</section>
+
+<section class="split wide-shot" data-title="灵感台">
+  <div class="copy">
+    <h2>还没想好顺序，<br>先摊开看看</h2>
+    <p>灵感台上，卡片可以自由摆放。按住中键平移，滚轮缩放。</p>
+    <p>用铅笔画出卡片之间的关系。移动卡片时，关联的笔迹会跟着走。</p>
+    <p class="small">每扇窗口保留自己的视角。绕过画布边界，会看到同一组卡片。</p>
+  </div>
+  <img class="screen" src="screens/planeall.png" alt="新手教程的灵感台，四张卡由手绘箭头串联起来">
+  <aside class="notes">这张图来自应用里的新手教程。作者画的线把四张卡串在一起。我把镜头拉远能看到整条路线，拉近又能读每张卡。不同窗口可以各看一段，内容坐标始终不变。</aside>
+</section>
+
+<section class="duet" data-title="预制体与分享">
+  <h2>下次出门，清单可以接着用</h2><p class="lead">把常用的卡片树拖进预制体库。每次出门，拖一份出来单独改。</p><div class="twins"><figure><img class="screen" src="screens/coasttemplate.png" alt="出门前的清单预制体，带随身物品和交通安排"><figcaption><b>预制体</b>　集合地点和末班车，每次都要确认。</figcaption></figure><figure><img class="screen" src="screens/coastjacket.png" alt="海边摄影实例多了一条带外套的提醒"><figcaption><b>这次的实例</b>　海边风大，多带一件外套。</figcaption></figure></div>
+  <aside class="notes">紫色是预制体，绿色是实例。保留结构的同时，我可以只给这一次加一件外套。需要同步时从面包屑旁的小圆点选择方向，先核对影响范围。
+
+还可以点导出，把选中的卡片树、图片和笔迹打成 .kkbpack 分享包。朋友从管理器导入后得到独立副本。</aside>
+</section>
+
+<section class="split standard" data-title="主题和扩展">
+  <div class="copy">
+    <h2>常用工具也能<br>像便签一样打开</h2>
+    <p>在「扩展」里双击入口，工具就有了独立窗口。关掉窗口，进度还在。</p>
+    <p>比如扫雷的学习模式，长按看安全概率，松手隐藏。<b>格子留在原位。</b></p>
+    <p class="small">打开的窗口可以加入窗口链，也能跟随工作区的主题。</p>
+  </div>
+  <div class="gallery"><div class="views"><img class="screen" src="screens/extensiontab.png" alt="扩展标签中的 Git、扫雷和经典纸牌"><img class="screen" src="screens/chances.png" alt="扫雷学习模式中，未翻开的格子上显示安全概率"><img class="screen" src="screens/coastlightnote.png" alt="浅色主题下的拍摄清单"></div>
+  <div class="picks live" aria-label="查看工具与主题"><button aria-pressed="true">扩展入口</button><button aria-pressed="false">扫雷</button><button aria-pressed="false">浅色主题</button></div></div>
+  <aside class="notes">我自己玩时发现，长按如果让棋盘向下移一行，眼睛刚盯住的格子就变了。预留提示空间后，原本看的那格留在原位。这是一个很小、但手会立刻感受到的交互细节。
+
+同一张清单也可以换成浅色。设置里可以预览主题再应用。工具也可以通过 .kkbmod 安装。Git 用来管理项目文件，应用内的 Git 操作排除 .kkb 看板数据。</aside>
+</section>
+
+<section class="twosides" data-title="人和 Agent 怎样找到同一张卡">
+  <h2>人看路径，Agent 认卡片 ID</h2>
+  <div class="surface"><img class="screen" src="screens/coastticket.png" alt="订回程车票卡片。路径显示海边一日游、进行中、订回程车票。">
+    <div class="mcp-data">
+      <h3>read_card</h3>
+      <pre>id       cmxydluqbn-3wyuek
+title    订回程车票
+content  等小林确认人数</pre>
+      <h3>get_card_location</h3>
+      <pre>cardId   cmxydluqbn-3wyuek
+parentId cmxydluqbm-cgorcn</pre>
+      <p class="small">演示工作区中两次工具调用的返回字段节选</p>
+    </div>
+  </div>
+  <p>我用 Ctrl+K 搜「回程」，核对它在哪一列。Agent 通过 MCP 查同一个对象。</p>
+  <aside class="notes">左边是我的视角，右边是从同一份演示数据读到的字段。请看两次返回的 ID，完全相同。以后即使把它移到另一列，它还是那张卡。
+
+MCP 是连接外部 Agent 与应用工具的协议。接入时，桌面应用打开工作区，外部客户端声明身份，读完其他参与者的记录。Agent 不必先找到屏幕上那张黄色便签。</aside>
+</section>
+
+<section class="split standard" data-title="从原卡发起委托">
+  <div class="copy">
+    <h2>只请它提建议，<br>建卡由我决定</h2>
+    <p>点卡片右上角的小旗，选一位已经接入的 Agent。</p>
+    <p>写下想让它做什么。范围选「当前卡片」，权限选<b>「建议」</b>。</p>
+    <p>它可以提议新增子卡，等我采纳后才建卡。</p>
+  </div>
+  <img class="screen" src="screens/coastasking.png" alt="委托给 Astra，目标是列出订票前还要确认的事，权限为建议">
+  <aside class="notes">我不需要把整份行程复制到聊天框。委托和目标卡片放在一起。观察、建议、协作和自主提供不同程度的权限。这里的范围限制写入，不能当成读取隔离。外部客户端需要保持连接，应用本身不会唤醒模型。</aside>
+</section>
+
+<section class="split proposal" data-title="建议和执行的区别">
+  <img class="screen" src="screens/coastproposal.png" alt="协作页中，Astra 提议新增确认乘车人数这张子卡">
+  <div class="copy">
+    <h2>采纳了建议，车票仍在进行中</h2>
+    <p>我采纳了左侧的提案。原卡下面多了一张「确认乘车人数」，订票进度保持不变。</p>
+    <img class="screen" src="screens/coastafter.png" alt="采纳后，车票仍在进行中，子卡数量从零变为一张">
+  </div>
+  <aside class="notes">左边是提案，右边是采纳后的结果。交接记录会分别保留谁提出建议、谁做了决定。这里用脚本提交了一条建议，再通过应用采纳。要是小林已经回复，我也可以拒绝并写下原因。
+
+我在这里分开了两个状态。整理建议可以交付，但买票仍在进行中。下面让另一个确实有移卡权限的测试客户端执行一次移卡，看看软件能拦住什么。</aside>
+</section>
+
+<section class="guard" data-title="一杯茶也能拦住移卡请求">
+  <h2>我在野餐清单上加了一杯茶，车票卡没移走</h2>
+  <p>三次测试中，Agent 都有权把车票卡移到「已完成」。每次它读完记录，我再做一个动作。</p>
+  <table>
+    <thead><tr><th>我的动作</th><th>Agent 的移卡请求</th><th>看看板检查到的变化</th></tr></thead>
+    <tbody>
+      <tr><td>打开车票窗口</td><td><b>移卡成功</b></td><td>仅个人视图改变</td></tr>
+      <tr><td>在车票卡上补写「又多一位同学」</td><td><em>拒绝移卡</em></td><td>车票卡有未读更新</td></tr>
+      <tr><td>在野餐清单上写「多带一杯茶」</td><td><em>拒绝移卡</em></td><td>同一工作区的另一张卡有未读更新</td></tr>
+    </tbody>
+  </table>
+  <p class="verdict">我可以接着写清单。需要停下来读更新的是 Agent。</p>
+  <p class="sources">三次测试使用独立的内存工作区。脚本模拟 Agent 调用应用控制器，未调用语言模型。</p>
+  <aside class="notes">这三次我都让一个有权限的测试客户端把车票移到已完成。第一次，我只是打开窗口看了一眼，卡片顺利移走了。第二次，我在车票卡上说又多了一位同学，看看板拦下了移卡请求。
+
+第三次，我在另一张野餐清单上写了「多带一杯茶」。这张清单甚至不在出游看板里，移卡请求还是被拦了。因为看看板检查的是整个工作区里有没有新记录等着 Agent 读。
+
+起初我觉得，连一杯茶都要打断订票，管得有点宽了。后来我注意到，写清单的我根本不用停下来解释这杯茶。多做一步的是 Agent。这三次测试验证了软件会拦住哪些请求。至于读完以后怎么判断，还得看 Agent。</aside>
+</section>
+
+<section class="outlook" data-title="优先保护人的注意力">
+  <h2>我宁愿让 Agent 多读几行</h2>
+  <p class="lead">对我来说，<b>人的注意力更贵</b>。人照常记录，看看板传递变化，Agent 判断要不要改计划。</p>
+  <div class="columns">
+    <div><h3>「多带一杯茶。」</h3>
+      <p>清单上多了一杯茶。Agent 可以照原计划核对两张回程票。</p>
+      <p>我不用特意解释，茶和车票无关。</p></div>
+    <div><h3>「小王也坐回程车，多带一杯茶。」</h3>
+      <p>这次还多了一位乘客。Agent 需要确认第三张票也订好了，才能标记完成。</p>
+      <p>我不用再去聊天框里报一次人数。</p></div>
+  </div>
+  <p class="sources">以上是设计预期。下一步用真实 Agent 测试，统计漏看人数变化、误标完成和用户额外解释的次数。</p>
+  <aside class="notes">同样是给野餐清单加一杯茶，换几个字，就和回程票有关了。如果我得先想一遍这件事会影响哪个任务，再专门提醒负责订票的 Agent，那我写清单的思路已经断了。
+
+在我的设计里，人的注意力更贵。我愿意让 Agent 多花一点时间读记录、判断关联。人照常做事，软件负责把变化传过去，Agent 负责重新考虑自己的计划。这就是我对人、机和 AI 三者分工的理解。
+
+这两句话是我想拿来测试的例子。给同一个 Agent 相同的两人订票计划，只改野餐清单里的这句话。看它会不会漏掉第三位乘客，会不会把没订齐的票标成完成，也看我还得停下来替它解释几次。
+
+接下来，我切回自己每天用的开发看板。</aside>
+</section>
+
+<section class="harbor closing" data-title="实战应用" data-chapter="4">
+  <img class="art" src="art/journey.webp" alt="">
+  <p class="course">04</p>
+  <h2>实战应用</h2>
+  <p class="subtitle">回到我的开发项目</p>
+  <aside class="notes">【切换到看看板，现场展示真实项目。】</aside>
+</section>
